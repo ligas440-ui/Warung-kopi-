@@ -1,0 +1,2229 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Warung Kopi Simulator 3D</title>
+<style>
+  :root {
+    color-scheme: light;
+    --panel: rgba(255, 250, 242, 0.94);
+    --panel-solid: #fffaf2;
+    --teks: #2c1e16;
+    --teks-redam: #6e5241;
+    --tombol: #6f3b1e;
+    --tombol-hover: #8c4b26;
+    --diatas: #fffaf2;
+    --aksen: #2b9348;
+    --garis: rgba(44, 30, 22, 0.14);
+    box-sizing: border-box;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --panel: rgba(32, 26, 22, 0.93);
+      --panel-solid: #201a16;
+      --teks: #f5ede2;
+      --teks-redam: #c4ab96;
+      --tombol: #d69358;
+      --tombol-hover: #e5a56d;
+      --diatas: #20130a;
+      --aksen: #57c278;
+      --garis: rgba(245, 237, 226, 0.15);
+    }
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Verdana, sans-serif;
+    color: var(--teks);
+    background: #8cc4d4;
+  }
+
+  /* Viewport 3D Penuh */
+  #stage {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    background: linear-gradient(180deg, #87c4d6 0%, #d4e8ed 58%, #dfcba5 100%);
+    transition: background 1.2s ease;
+  }
+  canvas#gl {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+  canvas#gl:active { cursor: grabbing; }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .balon {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    background: #fffdf8;
+    color: #2c1e16;
+    border: 1.8px solid #5a3822;
+    border-radius: 10px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
+  }
+  .balon::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -6px;
+    transform: translateX(-50%);
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid #5a3822;
+  }
+  .balon .sub { display: block; font-size: 8.8px; font-weight: 600; color: #7a5841; }
+  .balon .badge {
+    display: inline-block;
+    font-size: 7.8px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    margin-bottom: 1px;
+    color: #fff;
+    background: #2b9348;
+  }
+  .balon .badge.vip { background: #b58900; }
+  .balon .bar { height: 4px; margin-top: 3px; border-radius: 2px; background: rgba(44,30,22,0.14); overflow: hidden; }
+  .balon .bar > span { display: block; height: 100%; background: #2b9348; }
+  .balon.kasir { background: #fff7dc; border-color: #7a4a2a; font-size: 10.5px; }
+  .balon.kasir::after { border-top-color: #7a4a2a; }
+  .balon.marah { background: #ffe5e5; border-color: #c0392b; color: #8f1d1d; }
+  .balon.marah::after { border-top-color: #c0392b; }
+  .balon.senang { background: #eafaf0; border-color: #2b9348; color: #1b5e2e; }
+  .balon.senang::after { border-top-color: #2b9348; }
+  .pop {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-size: 13px;
+    font-weight: 800;
+    color: #0e6b27;
+    text-shadow: 0 1px 3px #fff, 0 -1px 3px #fff;
+    white-space: nowrap;
+  }
+
+  /* HUD Atas */
+  .hud-atas {
+    position: fixed;
+    top: max(8px, env(safe-area-inset-top, 8px));
+    left: 8px;
+    right: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 15;
+  }
+  .chip-info {
+    pointer-events: auto;
+    background: var(--panel);
+    border: 1px solid var(--garis);
+    border-radius: 12px;
+    padding: 7px 11px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    max-width: 68%;
+  }
+  #info-utama { font-weight: 800; font-size: 0.9rem; line-height: 1.2; }
+  #info-sub { display: block; font-size: 0.7rem; color: var(--teks-redam); margin-top: 2px; font-weight: 600; }
+  .hud-kanan {
+    pointer-events: auto;
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .ikon-btn {
+    height: 36px;
+    min-width: 36px;
+    padding: 0 9px;
+    border-radius: 10px;
+    border: 1px solid var(--garis);
+    background: var(--panel);
+    color: var(--teks);
+    font: 700 0.78rem inherit;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+  }
+  .ikon-btn:hover { filter: brightness(0.95); }
+  .ikon-btn.aktif { background: var(--aksen); color: #fff; border-color: transparent; }
+
+  /* Kontrol Kamera Kompak Kiri Bawah (Saat panel tertutup atau terbuka) */
+  .cam-pill {
+    position: fixed;
+    left: 10px;
+    bottom: 12px;
+    display: flex;
+    gap: 4px;
+    z-index: 16;
+    pointer-events: auto;
+    transition: bottom 0.25s ease;
+  }
+  .cam-pill.naik { bottom: 262px; }
+  @media (min-width: 640px) {
+    .cam-pill.naik { bottom: 162px; }
+  }
+  .cam-btn {
+    border: 1px solid var(--garis);
+    background: var(--panel);
+    color: var(--teks);
+    font: 700 0.72rem inherit;
+    padding: 6px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 3px 8px rgba(0,0,0,0.12);
+  }
+
+  /* Tombol Buka/Tutup Panel Bawah */
+  .toggle-drawer {
+    position: fixed;
+    right: 10px;
+    bottom: 12px;
+    z-index: 18;
+    border: 0;
+    border-radius: 999px;
+    background: var(--tombol);
+    color: var(--diatas);
+    font: 800 0.78rem inherit;
+    padding: 9px 14px;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.22);
+    transition: bottom 0.25s ease;
+  }
+  .toggle-drawer.naik { bottom: 262px; }
+  @media (min-width: 640px) {
+    .toggle-drawer.naik { bottom: 162px; }
+  }
+
+  /* Drawer / Panel Bawah yang Bisa Dibuka-Tutup */
+  .drawer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 17;
+    background: var(--panel);
+    border-top: 2px solid var(--garis);
+    border-radius: 16px 16px 0 0;
+    padding: 8px 10px max(10px, env(safe-area-inset-bottom, 10px));
+    backdrop-filter: blur(10px);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.16);
+    transform: translateY(105%);
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    max-height: 55vh;
+    overflow-y: auto;
+  }
+  .drawer.buka { transform: translateY(0); }
+
+  .tabs {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+  .tab-btn {
+    flex: 1;
+    border: 1px solid var(--garis);
+    background: transparent;
+    color: var(--teks);
+    font: 700 0.74rem inherit;
+    padding: 6px 6px;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  .tab-btn.aktif { background: var(--tombol); color: var(--diatas); border-color: transparent; }
+
+  .tab-isi { display: none; }
+  .tab-isi.aktif { display: block; }
+
+  .grid-btn {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  @media (min-width: 640px) {
+    .grid-btn { grid-template-columns: repeat(5, 1fr); }
+  }
+  button.btn {
+    min-height: 40px;
+    padding: 5px 7px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--tombol);
+    color: var(--diatas);
+    font: 700 0.73rem/1.2 inherit;
+    cursor: pointer;
+    box-shadow: 0 2px 0 rgba(0,0,0,0.16);
+  }
+  button.btn:hover:not(:disabled) { background: var(--tombol-hover); }
+  button.btn:disabled { opacity: 0.44; cursor: not-allowed; box-shadow: none; }
+  button.btn.aktif { background: var(--aksen); color: #fff; }
+  button.btn.bahaya { background: #a63228; color: #fff; }
+  button.btn small { display: block; font-size: 0.65rem; font-weight: 500; opacity: 0.92; margin-top: 1px; }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 9px;
+    background: rgba(111, 59, 30, 0.08);
+    border-radius: 9px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .prog {
+    width: 100%;
+    height: 7px;
+    border-radius: 4px;
+    background: rgba(44,30,22,0.14);
+    overflow: hidden;
+    margin-top: 4px;
+  }
+  .prog > span { display: block; height: 100%; background: var(--aksen); }
+
+  /* Modal Mini-Game Kembalian Manual */
+  #modal-kasir {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) scale(0.95);
+    width: min(320px, 90vw);
+    background: var(--panel-solid);
+    border: 2px solid #7a4a2a;
+    border-radius: 14px;
+    padding: 12px;
+    z-index: 40;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+    display: none;
+  }
+  #modal-kasir.tampil { display: block; transform: translate(-50%, -50%) scale(1); }
+  #modal-kasir h3 { margin: 0 0 6px; font-size: 0.95rem; text-align: center; }
+  .mk-detail { font-size: 0.8rem; text-align: center; margin-bottom: 8px; color: var(--teks-redam); }
+  .mk-detail b { color: var(--teks); }
+  .mk-pecahan {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+  .mk-bill {
+    border: 0;
+    border-radius: 7px;
+    padding: 8px 4px;
+    font: 800 0.72rem inherit;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 2px 0 rgba(0,0,0,0.2);
+  }
+  .mk-aksi { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    top: 66px;
+    transform: translateX(-50%) translateY(-10px);
+    background: #2c1e16;
+    color: #fffaf2;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 50;
+    max-width: 90vw;
+    text-align: center;
+  }
+  .toast.tampil { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* Kontrol Jalan FPP (D-pad + Ambil/Berikan) */
+  #fpp-hud {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 64px;
+    display: none;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 19;
+  }
+  #fpp-hud.tampil { display: flex; }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 42px);
+    grid-template-rows: repeat(2, 42px);
+    gap: 4px;
+    pointer-events: auto;
+  }
+  .dpad button {
+    border: 1px solid var(--garis);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--teks);
+    font: 800 1rem inherit;
+    cursor: pointer;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.18);
+    touch-action: manipulation;
+  }
+  .dpad button:active { background: var(--tombol); color: var(--diatas); }
+  .fpp-aksi {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    pointer-events: auto;
+  }
+  #fpp-tangan {
+    background: rgba(44,30,22,0.78);
+    color: #fffaf2;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  #btn-ambil {
+    border: 0;
+    border-radius: 999px;
+    background: #2b9348;
+    color: #fff;
+    font: 800 0.82rem inherit;
+    padding: 11px 16px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  }
+  #btn-ambil:active { transform: scale(0.96); }
+  .fallback-error { display: none; position: fixed; inset: 40% 10% auto; background: #fffaf2; color: #2c1e16; padding: 16px; border-radius: 12px; text-align: center; font-weight: 700; z-index: 60; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="gl" aria-label="Warung Kopi 3D interaktif"></canvas>
+  <div id="overlay"></div>
+</div>
+<div id="fallback" class="fallback-error">Tampilan 3D tidak dapat dimuat. Pastikan koneksi internet aktif untuk memuat Three.js.</div>
+
+<!-- HUD Atas Ringkas -->
+<div class="hud-atas">
+  <div class="chip-info" aria-live="polite">
+    <div id="info-utama">Uang Rp0 | Terjual 0</div>
+    <small id="info-sub">Pagi · Stok Mi 10 · Kopi 12</small>
+  </div>
+  <div class="hud-kanan">
+    <button id="btn-fpp" class="ikon-btn" type="button" title="Mode FPP Jalan">🚶 FPP</button>
+    <button id="btn-layani" class="ikon-btn" type="button" title="Layani pembeli">☕ Layani</button>
+    <button id="btn-hud" class="ikon-btn" type="button" title="Sembunyikan / tampilkan UI">👁</button>
+  </div>
+</div>
+
+<!-- Kontrol Kamera (Putar Kiri/Kanan & Miring Atas/Bawah) -->
+<div class="cam-pill" id="cam-pill">
+  <button id="putar-kiri" class="cam-btn" type="button">⟲</button>
+  <button id="miring-atas" class="cam-btn" type="button">▲</button>
+  <button id="miring-bawah" class="cam-btn" type="button">▼</button>
+  <button id="putar-kanan" class="cam-btn" type="button">⟳</button>
+  <button id="zoom-in" class="cam-btn" type="button" title="Perbesar">＋</button>
+  <button id="zoom-out" class="cam-btn" type="button" title="Perkecil">－</button>
+  <button id="putar-reset" class="cam-btn" type="button">Reset</button>
+</div>
+
+<!-- Tombol Buka / Tutup Drawer UI -->
+<button id="toggle-drawer" class="toggle-drawer" type="button">▲ Menu & Upgrade</button>
+
+<!-- Panel Bawah (Bisa Dibuka / Tutup) -->
+<div id="drawer" class="drawer">
+  <div class="tabs">
+    <button class="tab-btn aktif" data-tab="upgrade" type="button">Upgrade</button>
+    <button class="tab-btn" data-tab="stok" type="button">Stok & Misi</button>
+    <button class="tab-btn" data-tab="atur" type="button">Mode & Atur</button>
+  </div>
+
+  <!-- Tab 1: Upgrade Warung -->
+  <div class="tab-isi aktif" id="tab-upgrade">
+    <div class="grid-btn">
+      <button id="up-mesin" class="btn" type="button"></button>
+      <button id="up-karyawan" class="btn" type="button"></button>
+      <button id="up-meja" class="btn" type="button"></button>
+      <button id="up-tempat" class="btn" type="button"></button>
+      <button id="up-qris" class="btn" type="button"></button>
+      <button id="up-harga" class="btn" type="button"></button>
+      <button id="up-promo" class="btn" type="button"></button>
+      <button id="up-dekor" class="btn" type="button"></button>
+      <button id="up-vip" class="btn" type="button"></button>
+    </div>
+  </div>
+
+  <!-- Tab 2: Stok Rak & Misi Harian -->
+  <div class="tab-isi" id="tab-stok">
+    <div class="stat-row">
+      <span id="stok-teks">Stok Mi: 10/10 · Kopi Saset: 12/12</span>
+      <button id="btn-restok" class="btn" type="button" style="min-height:32px;padding:4px 10px;">Belanja Stok (Rp15.000)</button>
+    </div>
+    <div class="stat-row" style="flex-direction:column;align-items:stretch;">
+      <div style="display:flex;justify-content:space-between;">
+        <span id="misi-teks">Target Hari 1: Layani 8 pembeli (0/8)</span>
+        <span id="misi-bonus" style="color:var(--aksen);">Bonus Rp25.000</span>
+      </div>
+      <div class="prog"><span id="misi-bar" style="width:0%"></span></div>
+    </div>
+    <div class="stat-row">
+      <span id="rekap-teks">Omzet: Rp0 · Terlaris: -</span>
+    </div>
+  </div>
+
+  <!-- Tab 3: Mode Otomatis / Kasir Manual / Waktu / Reset -->
+  <div class="tab-isi" id="tab-atur">
+    <div class="grid-btn">
+      <button id="btn-auto" class="btn" type="button">Otomatis: MATI</button>
+      <button id="btn-manual" class="btn" type="button">Kasir Manual: MATI</button>
+      <button id="btn-waktu" class="btn" type="button">Waktu: Otomatis</button>
+      <button id="btn-fpp2" class="btn" type="button">Mode FPP: MATI</button>
+      <button id="btn-atap" class="btn" type="button">Atap: NYALA</button>
+      <button id="btn-ngobrol" class="btn" type="button">Suara VO: NYALA</button>
+      <button id="btn-suara" class="btn" type="button">Efek Suara: NYALA</button>
+      <button id="btn-download" class="btn" type="button">⬇ Download HTML</button>
+      <button id="btn-ulang" class="btn" type="button">Mulai Ulang</button>
+    </div>
+  </div>
+</div>
+
+<!-- Kontrol Jalan FPP (Muncul saat Mode FPP aktif) -->
+<div id="fpp-hud">
+  <div class="dpad">
+    <div></div><button id="dp-atas" type="button">▲</button><div></div>
+    <button id="dp-kiri" type="button">◀</button><button id="dp-bawah" type="button">▼</button><button id="dp-kanan" type="button">▶</button>
+  </div>
+  <div class="fpp-aksi">
+    <div id="fpp-tangan">Tangan: Kosong</div>
+    <button id="btn-ambil" type="button">✋ Ambil / Berikan (E)</button>
+  </div>
+</div>
+
+<!-- Mini-game Kembalian Manual -->
+<div id="modal-kasir" role="dialog" aria-label="Hitung kembalian">
+  <h3>💵 Hitung Kembalian!</h3>
+  <div class="mk-detail" id="mk-info"></div>
+  <div class="mk-detail">Terkumpul: <b id="mk-sum">Rp0</b></div>
+  <div class="mk-pecahan">
+    <button class="mk-bill" style="background:#c9bd79;color:#2c1e16" data-val="1000" type="button">Rp1rb</button>
+    <button class="mk-bill" style="background:#8f989e" data-val="2000" type="button">Rp2rb</button>
+    <button class="mk-bill" style="background:#c4935e" data-val="5000" type="button">Rp5rb</button>
+    <button class="mk-bill" style="background:#8e64ab" data-val="10000" type="button">Rp10rb</button>
+    <button class="mk-bill" style="background:#559e69" data-val="20000" type="button">Rp20rb</button>
+    <button class="mk-bill" style="background:#4489cc" data-val="50000" type="button">Rp50rb</button>
+  </div>
+  <div class="mk-aksi">
+    <button id="mk-hapus" class="btn" type="button" style="background:#7a685c;color:#fff">Ulang</button>
+    <button id="mk-kirim" class="btn aktif" type="button">Berikan Kembalian</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+const MENU = [
+  ['Kopi hitam', 5000, '#4a2c1d', false],
+  ['Kopi susu', 8000, '#b98555', false],
+  ['Es kopi', 10000, '#6e472d', false],
+  ['Mi goreng', 10000, '#f4b000', true],
+  ['Mi kuah', 10000, '#ff7b00', true],
+  ['Roti bakar', 9000, '#c68642', true],
+  ['Gorengan', 3000, '#d98c1f', true],
+  ['Snack', 4000, '#e63946', true]
+];
+const PECAHAN = [
+  { nilai: 100000, warna: '#d9536f', tepi: '#8f1f36' },
+  { nilai: 50000,  warna: '#4d96d9', tepi: '#22598f' },
+  { nilai: 20000,  warna: '#68b07b', tepi: '#326e41' },
+  { nilai: 10000,  warna: '#9a72b5', tepi: '#5e3a78' },
+  { nilai: 5000,   warna: '#cfa06b', tepi: '#855c2e' },
+  { nilai: 2000,   warna: '#9fa8ad', tepi: '#5e666b' },
+  { nilai: 1000,   warna: '#c9bd79', tepi: '#827739' }
+];
+const BAJU_TAMU = [0xe63946, 0x2a9d8f, 0x3a86ff, 0x8338ec, 0xfb8500, 0x2b9348, 0xd64161];
+const KULIT_LIST = [0xffd6a5, 0xe0a878, 0xb9784f];
+const RAMBUT_LIST = [0x1f1b18, 0x5c3419, 0x8c6239, 0x3b2b2b];
+
+const UPGRADE_MAX = { mesin: 3, karyawan: 3, meja: 4, tempat: 3, vip: 2, qris: 2, harga: 10, promo: 10, dekor: 3 };
+const UPGRADE_BIAYA = { mesin: 45000, karyawan: 65000, meja: 50000, tempat: 90000, vip: 120000, qris: 55000, harga: 60000, promo: 45000, dekor: 35000 };
+const UPGRADE_LABEL = {
+  mesin: 'Tambah Mesin',
+  karyawan: 'Tambah Staf',
+  meja: 'Tambah Meja',
+  tempat: 'Luas Tempat',
+  qris: 'Stand QRIS',
+  harga: 'Naik Harga',
+  promo: 'Promosi',
+  dekor: 'Dekorasi',
+  vip: 'Lantai 2 VIP'
+};
+
+const MAKS_STOK_MI = 10, MAKS_STOK_KOPI = 12;
+
+const stateBaru = () => ({
+  uang: 0, terjual: 0, omzet: 0,
+  mesin: 1, karyawan: 1, meja: 2, tempat: 1, vip: 1, qris: 1, harga: 1, promo: 1, dekor: 1,
+  stokMi: MAKS_STOK_MI, stokKopi: MAKS_STOK_KOPI,
+  hari: 1, misiProgres: 0, misiTarget: 8, misiBonus: 25000,
+  hitungMenu: {},
+  auto: false, manual: false, suara: true, ngobrol: true, atap: true, modeWaktu: 'auto'
+});
+let s = stateBaru();
+try {
+  const raw = JSON.parse(localStorage.getItem('warung3d_v2'));
+  if (raw && typeof raw === 'object') {
+    s = Object.assign(stateBaru(), raw);
+    for (const k of Object.keys(UPGRADE_MAX)) {
+      s[k] = Math.max(1, Math.min(UPGRADE_MAX[k], Math.round(Number(s[k]) || 1)));
+    }
+    if (!Number.isFinite(s.uang) || s.uang < 0) s.uang = 0;
+  }
+} catch (e) {}
+
+const acak = a => a[Math.floor(Math.random() * a.length)];
+const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
+const hargaMenu = base => Math.round((base * (1 + (s.harga - 1) * 0.25)) / 500) * 500;
+const biaya = k => UPGRADE_BIAYA[k] * s[k];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+const warnaLembar = nom => PECAHAN.find(p => nom >= p.nilai) || PECAHAN[PECAHAN.length - 1];
+
+// ---------- Audio ----------
+let audioCtx = null;
+let ambienceStarted = false, ambienceGain = null;
+function mulaiAmbience() {
+  if (ambienceStarted || !audioCtx || !s.suara) return;
+  try {
+    ambienceStarted = true;
+    const len = audioCtx.sampleRate * 2;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.03 * white) / 1.03;
+      data[i] = last * 3.0;
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buf; noise.loop = true;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass'; filter.frequency.value = 520; filter.Q.value = 0.7;
+    ambienceGain = audioCtx.createGain();
+    ambienceGain.gain.value = s.suara ? 0.032 : 0;
+    noise.connect(filter); filter.connect(ambienceGain); ambienceGain.connect(audioCtx.destination);
+    noise.start();
+  } catch (e) {}
+}
+function bunyiBelPintu() {
+  nada(1046, 0.14, 'sine', 0.055, 0);
+  nada(784, 0.24, 'sine', 0.05, 0.1);
+}
+function bunyiDesis(dur = 0.18, vol = 0.022) {
+  const ctx = bukaAudio(); if (!ctx) return;
+  try {
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const srcNode = ctx.createBufferSource(); srcNode.buffer = buf;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2400;
+    const gn = ctx.createGain(); gn.gain.setValueAtTime(vol, ctx.currentTime);
+    gn.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+    srcNode.connect(hp); hp.connect(gn); gn.connect(ctx.destination);
+    srcNode.start();
+  } catch (e) {}
+}
+
+function bukaAudio() {
+  if (!s.suara) return null;
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try { audioCtx = new Ctx(); } catch (e) { return null; }
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  mulaiAmbience();
+  if (ambienceGain) ambienceGain.gain.value = s.suara ? 0.032 : 0;
+  return audioCtx;
+}
+function nada(f, d = 0.1, type = 'sine', v = 0.06, delay = 0) {
+  const ctx = bukaAudio(); if (!ctx) return;
+  const now = ctx.currentTime + delay;
+  const osc = ctx.createOscillator(), gn = ctx.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(f, now);
+  gn.gain.setValueAtTime(0.0001, now);
+  gn.gain.exponentialRampToValueAtTime(v, now + 0.015);
+  gn.gain.exponentialRampToValueAtTime(0.0001, now + d);
+  osc.connect(gn); gn.connect(ctx.destination);
+  osc.start(now); osc.stop(now + d + 0.02);
+}
+const bunyiKoin = () => { nada(988, 0.11, 'triangle', 0.08, 0); nada(1319, 0.2, 'triangle', 0.07, 0.07); };
+const bunyiPop = () => { nada(480, 0.06, 'sine', 0.05, 0); nada(660, 0.06, 'sine', 0.04, 0.04); };
+const bunyiQris = () => { nada(1175, 0.08, 'sine', 0.08, 0); nada(1568, 0.15, 'sine', 0.07, 0.09); };
+function bunyiKucing() {
+  const ctx = bukaAudio(); if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator(), gn = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(590, now);
+  osc.frequency.exponentialRampToValueAtTime(940, now + 0.1);
+  osc.frequency.exponentialRampToValueAtTime(650, now + 0.24);
+  gn.gain.setValueAtTime(0.001, now);
+  gn.gain.exponentialRampToValueAtTime(0.07, now + 0.04);
+  gn.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+  osc.connect(gn); gn.connect(ctx.destination);
+  osc.start(now); osc.stop(now + 0.28);
+}
+
+// ---------- Audio Ngobrol Karakter (Web Speech API id-ID) ----------
+let lastUcap = 0;
+const OBROLAN_KERJA = [
+  'Kerjaan hari ini numpuk banget deh.',
+  'Untung ngopi di sini bikin semangat!',
+  'Besok lembur lagi nggak nih?',
+  'Santai dulu, rezeki nggak ke mana.',
+  'Gaji udah turun belum bro?'
+];
+const TERIAKAN_GAME = [
+  'Ayo maju! Jangan mundur!',
+  'Woy lag banget sinyalnya!',
+  'Nice! Menang lagi nih!',
+  'Push rank terus pantang mundur!',
+  'Waduh kena gank lagi!'
+];
+let voSuaraId = null;
+function cariSuaraIndo() {
+  if (!('speechSynthesis' in window)) return null;
+  const list = window.speechSynthesis.getVoices() || [];
+  return list.find(v => v.lang && v.lang.toLowerCase().startsWith('id'))
+    || list.find(v => v.lang && v.lang.toLowerCase().startsWith('ms'))
+    || null;
+}
+if ('speechSynthesis' in window) {
+  window.speechSynthesis.onvoiceschanged = () => { voSuaraId = cariSuaraIndo(); };
+  voSuaraId = cariSuaraIndo();
+}
+
+const VOICE_OVER_RAME = [
+  'Selamat datang di Warung Kopi!',
+  'Kopi panasnya baru diseduh nih, aromanya mantap!',
+  'Ayo mampir, mi goreng hangat siap dimasak!',
+  'Suasana warung makin rame nih!',
+  'Bang, gorengannya anget nggak?',
+  'Ngopi sore paling enak sambil ngobrol santai!'
+];
+let voTimer = 9;
+
+function ucapkan(teks, pitch = 1.0, rate = 1.05, force = false) {
+  if (!s.ngobrol || !('speechSynthesis' in window)) return;
+  const kini = Date.now();
+  if (!force && kini - lastUcap < 2100) return;
+  lastUcap = kini;
+  try {
+    if (force) window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(teks);
+    u.lang = 'id-ID';
+    const v = voSuaraId || cariSuaraIndo();
+    if (v) u.voice = v;
+    u.pitch = pitch;
+    u.rate = rate;
+    u.volume = 0.9;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+let toastTimer = null;
+function notif(t) {
+  const el = $('toast'); el.textContent = t; el.classList.add('tampil');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('tampil'), 2200);
+}
+
+function simpan() {
+  try { localStorage.setItem('warung3d_v2', JSON.stringify(s)); } catch (e) {}
+  updateUI();
+}
+
+function menuTerlaris() {
+  let top = '-', max = 0;
+  for (const [nama, jml] of Object.entries(s.hitungMenu || {})) {
+    if (jml > max) { max = jml; top = `${nama} (${jml})`; }
+  }
+  return top;
+}
+
+function labelWaktu(f) {
+  if (f < 0.35) return 'Pagi';
+  if (f < 0.65) return 'Sore';
+  return 'Malam';
+}
+
+let faseWaktu = 0.1; // 0..1 siklus siang-malam
+function updateUI() {
+  $('info-utama').textContent = `Uang ${rp(s.uang)} · Terjual ${s.terjual}`;
+  $('info-sub').textContent = `${labelWaktu(faseWaktu)} · Mi ${s.stokMi}/${MAKS_STOK_MI} · Kopi ${s.stokKopi}/${MAKS_STOK_KOPI}`;
+  $('btn-suara').textContent = 'Efek Suara: ' + (s.suara ? 'NYALA' : 'MATI');
+  $('btn-suara').classList.toggle('aktif', s.suara);
+  $('btn-ngobrol').textContent = 'Suara VO: ' + (s.ngobrol ? 'NYALA' : 'MATI');
+  $('btn-ngobrol').classList.toggle('aktif', s.ngobrol);
+  $('btn-atap').textContent = 'Atap: ' + (s.atap ? 'NYALA' : 'MATI');
+  $('btn-atap').classList.toggle('aktif', s.atap);
+  $('btn-auto').textContent = 'Otomatis: ' + (s.auto ? 'NYALA' : 'MATI');
+  $('btn-auto').classList.toggle('aktif', s.auto);
+  $('btn-manual').textContent = 'Kasir Manual: ' + (s.manual ? 'NYALA' : 'MATI');
+  $('btn-manual').classList.toggle('aktif', s.manual);
+  $('btn-waktu').textContent = 'Waktu: ' + (s.modeWaktu === 'auto' ? 'Otomatis' : s.modeWaktu);
+
+  for (const k of Object.keys(UPGRADE_MAX)) {
+    const b = $('up-' + k);
+    if (s[k] >= UPGRADE_MAX[k]) {
+      b.innerHTML = `${UPGRADE_LABEL[k]}<small>MAKS (Lv${s[k]})</small>`;
+      b.disabled = true;
+    } else {
+      const h = biaya(k);
+      b.innerHTML = `${UPGRADE_LABEL[k]} Lv${s[k]}<small>${rp(h)}</small>`;
+      b.disabled = s.uang < h;
+    }
+  }
+  $('stok-teks').textContent = `Stok Mi: ${s.stokMi}/${MAKS_STOK_MI} · Kopi: ${s.stokKopi}/${MAKS_STOK_KOPI}`;
+  $('btn-restok').disabled = s.uang < 15000 || (s.stokMi >= MAKS_STOK_MI && s.stokKopi >= MAKS_STOK_KOPI);
+  $('misi-teks').textContent = `Target Hari ${s.hari}: Layani ${s.misiTarget} tamu (${s.misiProgres}/${s.misiTarget})`;
+  $('misi-bonus').textContent = `Bonus ${rp(s.misiBonus)}`;
+  $('misi-bar').style.width = `${clamp((s.misiProgres / s.misiTarget) * 100, 0, 100)}%`;
+  $('rekap-teks').textContent = `Omzet: ${rp(s.omzet)} · Terlaris: ${menuTerlaris()}`;
+}
+
+// ---------- Cek Three.js ----------
+if (typeof THREE === 'undefined') {
+  $('fallback').style.display = 'block';
+  updateUI();
+  throw new Error('Three.js gagal dimuat');
+}
+
+const stage = $('stage'), canvas = $('gl'), overlay = $('overlay');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 90);
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Lampu Siang-Malam
+const hemi = new THREE.HemisphereLight(0xfff7e6, 0x7d5a3b, 0.72);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 0.78);
+sun.position.set(7, 13, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 36;
+sun.shadow.camera.left = -10; sun.shadow.camera.right = 10;
+sun.shadow.camera.top = 10; sun.shadow.camera.bottom = -10;
+sun.shadow.bias = -0.001;
+scene.add(sun);
+
+const lampuMalam = new THREE.PointLight(0xffcb77, 0, 18);
+lampuMalam.position.set(0, 3.6, 0.2);
+scene.add(lampuMalam);
+
+const dunia = new THREE.Group();
+scene.add(dunia);
+
+const matKayu = (w, r = 0.78) => new THREE.MeshStandardMaterial({ color: w, roughness: r, metalness: 0.05 });
+const matPolos = (w, r = 0.65, m = 0.05) => new THREE.MeshStandardMaterial({ color: w, roughness: r, metalness: m });
+function box(w, h, d, mat, x = 0, y = 0, z = 0, sh = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = sh; m.receiveShadow = sh; return m;
+}
+
+// ---------- Lantai & Dinding Utama ----------
+dunia.add(box(10.6, 0.35, 8.6, matKayu(0x6e472c), 0, -0.22, 0.2, false));
+const lc = document.createElement('canvas'); lc.width = 256; lc.height = 256;
+const lg = lc.getContext('2d');
+lg.fillStyle = '#cfa97d'; lg.fillRect(0, 0, 256, 256);
+lg.strokeStyle = 'rgba(78,44,18,0.28)'; lg.lineWidth = 3;
+for (let y = 0; y < 256; y += 32) {
+  lg.beginPath(); lg.moveTo(0, y); lg.lineTo(256, y); lg.stroke();
+  for (let x = (y % 64 === 0 ? 0 : 32); x < 256; x += 64) {
+    lg.beginPath(); lg.moveTo(x, y); lg.lineTo(x, y + 32); lg.stroke();
+  }
+}
+const lantaiTex = new THREE.CanvasTexture(lc);
+lantaiTex.wrapS = lantaiTex.wrapT = THREE.RepeatWrapping;
+lantaiTex.repeat.set(3, 2.5);
+const lantai = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.1, 8.2), new THREE.MeshStandardMaterial({ map: lantaiTex, roughness: 0.85 }));
+lantai.position.set(0, -0.05, 0.2); lantai.receiveShadow = true; dunia.add(lantai);
+
+// Dinding belakang & samping rendah
+dunia.add(box(10.2, 4.4, 0.28, matPolos(0xaed6df, 0.9), 0, 2.2, -3.76));
+dunia.add(box(10.2, 1.35, 0.32, matKayu(0xc49464), 0, 0.67, -3.73));
+dunia.add(box(10.2, 0.12, 0.36, matKayu(0x7c4c29), 0, 1.36, -3.71));
+dunia.add(box(0.28, 2.15, 8.0, matPolos(0xa4cfd9, 0.9), -4.96, 1.07, 0.2));
+dunia.add(box(0.3, 1.08, 7.8, matKayu(0xbc8c5b), -4.92, 0.54, 0.16));
+dunia.add(box(0.28, 2.15, 8.0, matPolos(0xa4cfd9, 0.9), 4.96, 1.07, 0.2));
+dunia.add(box(0.3, 1.08, 7.8, matKayu(0xbc8c5b), 4.92, 0.54, 0.16));
+dunia.add(box(10.6, 0.28, 1.1, matKayu(0x6e3f22), 0, 4.45, -3.35));
+
+// ---------- Papan Nama WARUNG KOPI (Menyala Malam!) ----------
+const sc = document.createElement('canvas'); sc.width = 512; sc.height = 128;
+const sg = sc.getContext('2d');
+sg.fillStyle = '#6e3f22'; sg.fillRect(0, 0, 512, 128);
+sg.strokeStyle = '#e0ac69'; sg.lineWidth = 10; sg.strokeRect(10, 10, 492, 108);
+sg.fillStyle = '#fff5e1'; sg.font = 'bold 58px Verdana'; sg.textAlign = 'center'; sg.textBaseline = 'middle';
+sg.fillText('WARUNG KOPI', 256, 66);
+const matSignDepan = new THREE.MeshStandardMaterial({
+  map: new THREE.CanvasTexture(sc), roughness: 0.6, emissive: new THREE.Color(0xffb74d), emissiveIntensity: 0
+});
+const signMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(4.4, 0.92, 0.16),
+  [matKayu(0x522d16), matKayu(0x522d16), matKayu(0x522d16), matKayu(0x522d16), matSignDepan, matKayu(0x522d16)]
+);
+signMesh.position.set(0, 3.92, -3.55); dunia.add(signMesh);
+
+// ---------- Papan Menu Kayu ----------
+const mc = document.createElement('canvas'); mc.width = 512; mc.height = 256;
+const menuTex = new THREE.CanvasTexture(mc);
+function gambarTeksturMenu() {
+  const mg = mc.getContext('2d');
+  mg.fillStyle = '#734222'; mg.fillRect(0, 0, 512, 256);
+  mg.fillStyle = '#291e17'; mg.fillRect(16, 16, 480, 224);
+  mg.strokeStyle = '#c89253'; mg.lineWidth = 4; mg.strokeRect(20, 20, 472, 216);
+  mg.fillStyle = '#ffd485'; mg.font = 'bold 26px Verdana'; mg.textAlign = 'center';
+  mg.fillText('— MENU WARUNG —', 256, 52);
+  mg.font = 'bold 22px Verdana';
+  MENU.forEach((m, i) => {
+    const col = i < 4 ? 0 : 1, row = i % 4, x = 40 + col * 234, y = 96 + row * 38, h = hargaMenu(m[1]);
+    mg.fillStyle = '#f8efe0'; mg.textAlign = 'left'; mg.fillText(m[0], x, y);
+    mg.fillStyle = '#ffd166'; mg.textAlign = 'right'; mg.fillText((h / 1000).toFixed(h % 1000 === 0 ? 0 : 1) + 'rb', x + 196, y);
+  });
+  menuTex.needsUpdate = true;
+}
+gambarTeksturMenu();
+const papanMenu = new THREE.Mesh(
+  new THREE.BoxGeometry(3.0, 1.48, 0.12),
+  [matKayu(0x522d16), matKayu(0x522d16), matKayu(0x522d16), matKayu(0x522d16), new THREE.MeshStandardMaterial({ map: menuTex, roughness: 0.8 }), matKayu(0x522d16)]
+);
+papanMenu.position.set(-2.55, 2.52, -3.56); dunia.add(papanMenu);
+
+// ---------- Rak Belakang (Stok Mi & Kopi Berkurang Secara Visual!) ----------
+const rakBelakang = new THREE.Group();
+rakBelakang.position.set(1.85, 1.28, -3.38);
+rakBelakang.scale.set(0.88, 0.82, 0.92);
+dunia.add(rakBelakang);
+rakBelakang.add(box(0.12, 2.0, 0.56, matKayu(0x6e3f22), -1.45, 1.0, 0));
+rakBelakang.add(box(0.12, 2.0, 0.56, matKayu(0x6e3f22), 1.45, 1.0, 0));
+rakBelakang.add(box(3.0, 0.1, 0.58, matKayu(0x87512e), 0, 0.18, 0));
+rakBelakang.add(box(3.0, 0.1, 0.58, matKayu(0x87512e), 0, 0.92, 0));
+rakBelakang.add(box(3.0, 0.1, 0.58, matKayu(0x87512e), 0, 1.65, 0));
+rakBelakang.add(box(3.0, 0.12, 0.62, matKayu(0x6e3f22), 0, 2.02, 0));
+
+function buatTexMi(bg, tx) {
+  const c2 = document.createElement('canvas'); c2.width = 128; c2.height = 96;
+  const g2 = c2.getContext('2d');
+  g2.fillStyle = bg; g2.fillRect(0, 0, 128, 96);
+  g2.fillStyle = '#fff'; g2.fillRect(10, 14, 108, 68);
+  g2.fillStyle = bg; g2.fillRect(16, 20, 96, 56);
+  g2.fillStyle = tx; g2.font = 'bold 34px Verdana'; g2.textAlign = 'center'; g2.fillText('MI', 64, 58);
+  return new THREE.CanvasTexture(c2);
+}
+const texMi = [buatTexMi('#ffca3a', '#9d0208'), buatTexMi('#ff6b35', '#fff'), buatTexMi('#2b9348', '#ffd166')];
+const meshStokMi = [];
+for (let i = 0; i < 10; i++) {
+  const col = i % 5, tumpuk = Math.floor(i / 5);
+  const pack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.32, 0.24),
+    new THREE.MeshStandardMaterial({ map: texMi[(col + tumpuk) % 3], roughness: 0.6 })
+  );
+  pack.position.set(-1.02 + col * 0.51, 0.39 + tumpuk * 0.31, 0.04);
+  pack.castShadow = true;
+  rakBelakang.add(pack);
+  meshStokMi.push(pack);
+}
+const meshStokKopi = [];
+[0x6f1d1b, 0xc1121f, 0x1d4e89, 0x4a2c1d, 0xd4a353, 0x8d5b34].forEach((col, i) => {
+  for (let row = 0; row < 2; row++) {
+    const saset = box(0.32, 0.24, 0.14, matPolos(col, 0.55), -1.05 + i * 0.42, 1.09 + row * 0.26, 0.06);
+    rakBelakang.add(saset);
+    meshStokKopi.push(saset);
+  }
+});
+function sinkronStokVisual() {
+  meshStokMi.forEach((m, i) => m.visible = i < s.stokMi);
+  meshStokKopi.forEach((m, i) => m.visible = i < s.stokKopi);
+}
+
+// ---------- Jam Dinding Real-time ----------
+const jc = document.createElement('canvas'); jc.width = 160; jc.height = 160;
+const jamTex = new THREE.CanvasTexture(jc);
+function updateJamDinding() {
+  const jg = jc.getContext('2d'), cx = 80, cy = 80, r = 68;
+  jg.clearRect(0, 0, 160, 160);
+  jg.beginPath(); jg.arc(cx, cy, r + 8, 0, Math.PI * 2); jg.fillStyle = '#6f3e20'; jg.fill();
+  jg.beginPath(); jg.arc(cx, cy, r, 0, Math.PI * 2); jg.fillStyle = '#fff9ee'; jg.fill();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 - Math.PI / 2, ri = i % 3 === 0 ? r - 14 : r - 8;
+    jg.beginPath(); jg.moveTo(cx + Math.cos(a) * ri, cy + Math.sin(a) * ri);
+    jg.lineTo(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3));
+    jg.strokeStyle = i % 3 === 0 ? '#2c1e16' : '#8a6f5a'; jg.lineWidth = i % 3 === 0 ? 5 : 2.5; jg.stroke();
+  }
+  const now = new Date(), det = now.getSeconds(), men = now.getMinutes() + det / 60, jam = (now.getHours() % 12) + men / 60;
+  const jarum = (ang, len, w, col) => {
+    jg.beginPath(); jg.moveTo(cx, cy); jg.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+    jg.strokeStyle = col; jg.lineWidth = w; jg.lineCap = 'round'; jg.stroke();
+  };
+  jarum((jam / 12) * Math.PI * 2 - Math.PI / 2, r * 0.5, 6, '#2c1e16');
+  jarum((men / 60) * Math.PI * 2 - Math.PI / 2, r * 0.72, 4, '#3b281c');
+  jarum((det / 60) * Math.PI * 2 - Math.PI / 2, r * 0.82, 2.2, '#c0392b');
+  jg.beginPath(); jg.arc(cx, cy, 5, 0, Math.PI * 2); jg.fillStyle = '#c0392b'; jg.fill();
+  jamTex.needsUpdate = true;
+}
+updateJamDinding();
+const jamMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.55, 0.55, 0.14, 24),
+  [matKayu(0x6f3e20), new THREE.MeshStandardMaterial({ map: jamTex, roughness: 0.5 }), matKayu(0x6f3e20)]
+);
+jamMesh.rotation.x = Math.PI / 2; jamMesh.position.set(4.02, 3.42, -3.55); dunia.add(jamMesh);
+
+// ---------- Kipas Angin Dinding Berputar ----------
+const kipasGrup = new THREE.Group();
+kipasGrup.position.set(-4.45, 3.58, -3.48);
+kipasGrup.scale.set(0.82, 0.82, 0.82);
+kipasGrup.add(box(0.24, 0.24, 0.22, matPolos(0x454d52, 0.5), 0, 0, -0.06));
+const balingGrup = new THREE.Group();
+balingGrup.position.set(0, 0, 0.14);
+balingGrup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 12), matPolos(0x2c3236, 0.4)).rotateX(Math.PI / 2));
+for (let i = 0; i < 3; i++) {
+  const b = box(0.16, 0.48, 0.03, matPolos(0x3a86ff, 0.4), 0, 0.24, 0);
+  const holder = new THREE.Group(); holder.rotation.z = (i * Math.PI * 2) / 3; holder.add(b);
+  balingGrup.add(holder);
+}
+kipasGrup.add(balingGrup);
+dunia.add(kipasGrup);
+
+// ---------- Kompor & Panci Mi di Belakang Meja Kasir ----------
+const komporGrup = new THREE.Group();
+komporGrup.position.set(-3.1, 0, -2.95);
+komporGrup.add(box(1.5, 1.05, 0.9, matKayu(0x7c4c29), 0, 0.525, 0));
+komporGrup.add(box(1.15, 0.14, 0.65, matPolos(0x3b4045, 0.4, 0.7), 0, 1.12, 0));
+const apiKompor = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.19, 0.22, 0.08, 12),
+  new THREE.MeshBasicMaterial({ color: 0x38b6ff })
+);
+apiKompor.position.set(0, 1.22, 0); apiKompor.visible = false; komporGrup.add(apiKompor);
+const panci = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.24, 14), matPolos(0xbfc7cc, 0.25, 0.8));
+panci.position.set(0, 1.34, 0); panci.castShadow = true; komporGrup.add(panci);
+komporGrup.add(box(0.45, 0.05, 0.06, matPolos(0x222, 0.7), 0.35, 1.36, 0));
+dunia.add(komporGrup);
+
+// ---------- Meja Kasir, Mesin Espresso, Kucing Hoki & Stand QRIS ----------
+dunia.add(box(6.9, 1.15, 1.25, matKayu(0x8a5a33), -0.35, 0.575, -1.35));
+dunia.add(box(7.1, 0.12, 1.42, matKayu(0xaa7446), -0.35, 1.18, -1.35));
+
+// Mesin Espresso (1..3)
+const POSISI_MESIN = [-0.2, 1.15, -2.15];
+const grupMesin = POSISI_MESIN.map(x => {
+  const grp = new THREE.Group(); grp.position.set(x, 1.24, -1.38);
+  grp.add(box(0.95, 0.86, 0.72, matPolos(0xa63228, 0.4, 0.25), 0, 0.43, 0));
+  grp.add(box(0.84, 0.52, 0.08, matPolos(0xcfd6da, 0.25, 0.75), 0, 0.42, 0.36));
+  grp.add(box(0.92, 0.12, 0.34, matPolos(0x4a5054, 0.4, 0.5), 0, 0.06, 0.45));
+  grp.add(box(0.28, 0.12, 0.24, matPolos(0x2f3438, 0.3, 0.8), 0, 0.55, 0.46));
+  const gagang = box(0.08, 0.08, 0.35, matPolos(0x1f1b18, 0.7), 0.12, 0.52, 0.62); gagang.rotation.y = 0.3; grp.add(gagang);
+  const cangkir = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.19, 10), matPolos(0xfffaf2, 0.3));
+  cangkir.position.set(0, 0.22, 0.46); grp.add(cangkir);
+  const lampu = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), new THREE.MeshBasicMaterial({ color: 0xe63946 }));
+  lampu.position.set(-0.28, 0.74, 0.39); grp.add(lampu); grp.userData.lampu = lampu;
+  dunia.add(grp); return grp;
+});
+
+// Stand QRIS (muncul saat Upgrade QRIS Lv2)
+const qrisGrup = new THREE.Group();
+qrisGrup.position.set(-2.95, 1.24, -1.12);
+const qc = document.createElement('canvas'); qc.width = 96; qc.height = 128;
+const qg = qc.getContext('2d');
+qg.fillStyle = '#fff'; qg.fillRect(0, 0, 96, 128);
+qg.fillStyle = '#c0392b'; qg.fillRect(0, 0, 96, 26);
+qg.fillStyle = '#fff'; qg.font = 'bold 18px Verdana'; qg.textAlign = 'center'; qg.fillText('QRIS', 48, 19);
+qg.fillStyle = '#111';
+for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) if ((r * 7 + c * 3) % 2 === 0) qg.fillRect(16 + c * 11, 40 + r * 11, 8, 8);
+qrisGrup.add(box(0.4, 0.04, 0.24, matPolos(0x2c3236), 0, 0.02, 0));
+qrisGrup.add(new THREE.Mesh(
+  new THREE.BoxGeometry(0.36, 0.48, 0.04),
+  [matPolos(0xddd), matPolos(0xddd), matPolos(0xddd), matPolos(0xddd), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(qc) }), matPolos(0xddd)]
+).translateY(0.26));
+dunia.add(qrisGrup);
+
+// Kucing Hoki (Maneki-neko)
+const kucingGrup = new THREE.Group();
+kucingGrup.position.set(2.35, 1.24, -1.25);
+kucingGrup.add(box(0.46, 0.09, 0.42, matPolos(0xb5282c, 0.7), 0, 0.045, 0));
+kucingGrup.add(box(0.32, 0.36, 0.28, matPolos(0xfff8ea, 0.4), 0, 0.26, 0));
+kucingGrup.add(box(0.34, 0.28, 0.28, matPolos(0xfff8ea, 0.4), 0, 0.54, 0));
+kucingGrup.add(box(0.1, 0.14, 0.1, matPolos(0xf28c9c, 0.5), -0.11, 0.72, 0));
+kucingGrup.add(box(0.1, 0.14, 0.1, matPolos(0xf28c9c, 0.5), 0.11, 0.72, 0));
+kucingGrup.add(box(0.35, 0.06, 0.3, matPolos(0xd62828, 0.5), 0, 0.42, 0));
+const lonceng = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), matPolos(0xf4c430, 0.2, 0.8));
+lonceng.position.set(0, 0.4, 0.18); kucingGrup.add(lonceng);
+kucingGrup.add(box(0.05, 0.05, 0.03, matPolos(0x1f1b18), -0.08, 0.56, 0.14));
+kucingGrup.add(box(0.05, 0.05, 0.03, matPolos(0x1f1b18), 0.08, 0.56, 0.14));
+const lenganKucing = new THREE.Group();
+lenganKucing.position.set(0.2, 0.36, 0.05);
+lenganKucing.add(box(0.1, 0.26, 0.1, matPolos(0xfff8ea, 0.4), 0, 0.12, 0));
+kucingGrup.add(lenganKucing);
+dunia.add(kucingGrup);
+
+// ---------- Ekspansi Tempat / Teras Kayu (Upgrade Luas Tempat Lv2 & Lv3) ----------
+const terasLv2 = new THREE.Group();
+terasLv2.add(box(10.6, 0.28, 2.8, matKayu(0x9a6d45), 0, -0.18, 5.85, false));
+terasLv2.add(box(2.2, 0.48, 0.75, matKayu(0x7c4c29), -3.2, 0.2, 6.2));
+terasLv2.add(box(2.2, 0.48, 0.75, matKayu(0x7c4c29), 3.2, 0.2, 6.2));
+dunia.add(terasLv2);
+
+const terasLv3 = new THREE.Group();
+// Kanopi / tenda garis-garis hangat + tiang
+for (const tx of [-4.8, 4.8]) {
+  terasLv3.add(box(0.18, 3.6, 0.18, matKayu(0x5c381f), tx, 1.8, 6.9));
+}
+for (let i = 0; i < 6; i++) {
+  const col = i % 2 === 0 ? 0xa63228 : 0xfff5e1;
+  terasLv3.add(box(1.75, 0.14, 2.9, matPolos(col, 0.8), -4.35 + i * 1.75, 3.55, 5.8));
+}
+dunia.add(terasLv3);
+
+// ---------- Jalan Kota, Trotoar, Lampu Jalan, Gedung & Lalu Lintas ----------
+const kotaGrup = new THREE.Group();
+dunia.add(kotaGrup);
+
+// Trotoar depan warung
+kotaGrup.add(box(44, 0.24, 2.2, matPolos(0xc7c3ba, 0.9), 0, -0.18, 7.6, false));
+// Jalan aspal
+const aspal = box(44, 0.12, 6.2, matPolos(0x3a3d40, 0.95), 0, -0.32, 11.7, false);
+kotaGrup.add(aspal);
+// Garis marka putus-putus
+for (let x = -18; x <= 18; x += 2.8) {
+  kotaGrup.add(box(1.4, 0.02, 0.16, matPolos(0xf6f3e8, 0.8), x, -0.25, 11.7, false));
+}
+// Trotoar seberang jalan
+kotaGrup.add(box(44, 0.24, 2.4, matPolos(0xc7c3ba, 0.9), 0, -0.18, 15.9, false));
+
+// Lampu jalan kota (menyala saat sore/malam)
+const lampuJalanMat = [];
+[-12, -6.4, 6.4, 12].forEach(lx => {
+  kotaGrup.add(box(0.18, 4.4, 0.18, matPolos(0x4a5056, 0.5, 0.6), lx, 2.0, 7.2, false));
+  kotaGrup.add(box(0.14, 0.14, 1.1, matPolos(0x4a5056, 0.5, 0.6), lx, 4.15, 7.7, false));
+  const bm = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), bm);
+  bulb.position.set(lx, 4.02, 8.15);
+  kotaGrup.add(bulb);
+  lampuJalanMat.push(bm);
+});
+
+// Tekstur jendela gedung kota
+const matJendelaList = [];
+function buatGedung(x, z, w, h, d, warnaBg) {
+  const matBody = matPolos(warnaBg, 0.85);
+  const gMesh = box(w, h, d, matBody, x, h / 2 - 0.3, z, false);
+  kotaGrup.add(gMesh);
+  // Jendela grid menghadap ke jalan (-z jika di seberang, atau +z jika di belakang)
+  const gc = document.createElement('canvas'); gc.width = 128; gc.height = 256;
+  const gg = gc.getContext('2d');
+  gg.fillStyle = '#0000'; gg.clearRect(0, 0, 128, 256);
+  const matWin = new THREE.MeshBasicMaterial({ color: 0x9fc5d6, transparent: true, opacity: 0.72 });
+  matJendelaList.push(matWin);
+  const cols = Math.max(2, Math.floor(w / 1.15));
+  const rows = Math.max(2, Math.floor(h / 1.45));
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const wx = x - w / 2 + (c + 0.5) * (w / cols);
+      const wy = 0.7 + r * ((h - 1.1) / rows);
+      const wz = z > 0 ? (z - d / 2 - 0.04) : (z + d / 2 + 0.04);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.04), matWin);
+      win.position.set(wx, wy, wz);
+      kotaGrup.add(win);
+    }
+  }
+}
+
+// Gedung di seberang jalan (terlihat jelas dari mode FPP kasir!)
+buatGedung(-13, 19.5, 4.8, 10.5, 4.0, 0x8ea4b5);
+buatGedung(-7.4, 20.0, 4.4, 7.8, 3.8, 0xc9b199);
+buatGedung(-1.8, 20.2, 5.2, 12.2, 4.2, 0x7c90a0);
+buatGedung(4.2, 19.8, 4.6, 8.8, 4.0, 0xb89f8d);
+buatGedung(10.0, 20.1, 5.2, 11.4, 4.0, 0x8c9fad);
+buatGedung(15.6, 19.6, 4.4, 7.2, 3.8, 0xc4b5a5);
+
+// Gedung samping kiri & kanan warung (biar pemandangan 360° makin terasa kota)
+buatGedung(-10.5, -1.5, 4.6, 6.8, 6.0, 0xbda793);
+buatGedung(10.8, -1.2, 4.8, 7.6, 6.0, 0x9aaec0);
+buatGedung(-10.0, -9.2, 6.2, 11.5, 4.8, 0x7e94a5);
+buatGedung(0.2, -9.8, 6.8, 13.5, 5.0, 0xa89b8e);
+buatGedung(10.4, -9.0, 6.0, 9.8, 4.8, 0x8fa3b3);
+
+// Kendaraan lewat: Mobil & Motor
+const kendaraan = [];
+const WARNA_MOBIL = [0xd62828, 0x1d3557, 0xf4a261, 0x2a9d8f, 0xe9ecef, 0x6c757d, 0x3a86ff];
+function buatMobil(arah) {
+  const grp = new THREE.Group();
+  const warna = acak(WARNA_MOBIL);
+  // Badan & kabin
+  grp.add(box(2.5, 0.62, 1.32, matPolos(warna, 0.35, 0.3), 0, 0.52, 0));
+  grp.add(box(1.45, 0.52, 1.18, matPolos(warna, 0.35, 0.3), -0.1, 1.05, 0));
+  // Kaca
+  grp.add(box(1.49, 0.34, 1.08, matPolos(0x274060, 0.2, 0.5), -0.1, 1.06, 0));
+  // Roda
+  for (const [wx, wz] of [[-0.82, -0.66], [0.82, -0.66], [-0.82, 0.66], [0.82, 0.66]]) {
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.18, 10), matPolos(0x1f2224, 0.8));
+    r.rotation.x = Math.PI / 2; r.position.set(wx, 0.26, wz); grp.add(r);
+  }
+  // Lampu depan & belakang
+  const lDepan = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.92), new THREE.MeshBasicMaterial({ color: 0xfff5c0 }));
+  lDepan.position.set(1.26, 0.55, 0); grp.add(lDepan);
+  const lBelakang = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.92), new THREE.MeshBasicMaterial({ color: 0xe63946 }));
+  lBelakang.position.set(-1.26, 0.55, 0); grp.add(lBelakang);
+  grp.rotation.y = arah > 0 ? 0 : Math.PI;
+  grp.position.set(arah > 0 ? -21 : 21, -0.26, arah > 0 ? 13.15 : 10.25);
+  kotaGrup.add(grp);
+  return { grp, arah, kec: 4.5 + Math.random() * 2.5, jenis: 'mobil' };
+}
+
+function buatMotor(arah) {
+  const grp = new THREE.Group();
+  const warna = acak([0xe63946, 0x222831, 0x2a9d8f, 0xfb8500, 0x3a86ff]);
+  // Bodi motor
+  grp.add(box(1.25, 0.42, 0.34, matPolos(warna, 0.4, 0.3), 0, 0.42, 0));
+  grp.add(box(0.12, 0.45, 0.64, matPolos(0x222, 0.6), 0.48, 0.72, 0));
+  // Roda
+  for (const wx of [-0.46, 0.46]) {
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 10), matPolos(0x1f2224, 0.8));
+    r.rotation.x = Math.PI / 2; r.position.set(wx, 0.24, 0); grp.add(r);
+  }
+  // Pengendara + helm
+  grp.add(box(0.32, 0.52, 0.34, matPolos(acak(BAJU_TAMU), 0.7), -0.08, 0.92, 0));
+  grp.add(box(0.3, 0.3, 0.3, matPolos(acak([0x1db954, 0x222, 0xe63946, 0xfff]), 0.4), -0.05, 1.32, 0));
+  // Lampu depan
+  const lDepan = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.16), new THREE.MeshBasicMaterial({ color: 0xfff5c0 }));
+  lDepan.position.set(0.64, 0.62, 0); grp.add(lDepan);
+  grp.rotation.y = arah > 0 ? 0 : Math.PI;
+  grp.position.set(arah > 0 ? -21 : 21, -0.26, arah > 0 ? 12.6 : 10.75);
+  kotaGrup.add(grp);
+  return { grp, arah, kec: 6.2 + Math.random() * 2.8, jenis: 'motor' };
+}
+
+// Spawn beberapa kendaraan awal agar jalan langsung hidup
+kendaraan.push(buatMobil(1)); kendaraan[0].grp.position.x = -6;
+kendaraan.push(buatMotor(-1)); kendaraan[1].grp.position.x = 7;
+kendaraan.push(buatMobil(-1)); kendaraan[2].grp.position.x = -12;
+kendaraan.push(buatMotor(1)); kendaraan[3].grp.position.x = 9;
+let tungguKendaraan = 1.6;
+
+// ---------- Pintu Depan dengan Animasi Buka-Tutup ----------
+const pintuFrame = new THREE.Group();
+dunia.add(pintuFrame);
+// Dinding depan kiri & kanan dengan celah pintu masuk
+pintuFrame.add(box(3.8, 2.15, 0.24, matPolos(0xaed6df, 0.9), -3.2, 1.07, 4.22));
+pintuFrame.add(box(3.8, 1.08, 0.28, matKayu(0xc49464), -3.2, 0.54, 4.22));
+pintuFrame.add(box(3.8, 2.15, 0.24, matPolos(0xaed6df, 0.9), 3.2, 1.07, 4.22));
+pintuFrame.add(box(3.8, 1.08, 0.28, matKayu(0xc49464), 3.2, 0.54, 4.22));
+// Kusen atas pintu
+pintuFrame.add(box(2.7, 0.22, 0.34, matKayu(0x5c381f), 0, 2.18, 4.22));
+pintuFrame.add(box(0.18, 2.18, 0.34, matKayu(0x5c381f), -1.26, 1.09, 4.22));
+pintuFrame.add(box(0.18, 2.18, 0.34, matKayu(0x5c381f), 1.26, 1.09, 4.22));
+
+// Engsel pintu di kiri (-1.16, 0, 4.22)
+const pintuPivot = new THREE.Group();
+pintuPivot.position.set(-1.16, 0, 4.22);
+const daunPintu = new THREE.Group();
+daunPintu.add(box(1.16, 2.08, 0.1, matKayu(0x7a4826), 0.58, 1.04, 0));
+daunPintu.add(box(0.76, 0.88, 0.12, matPolos(0xbde0ec, 0.25, 0.2), 0.58, 1.38, 0));
+daunPintu.add(box(0.08, 0.28, 0.18, matPolos(0xd4a353, 0.3, 0.7), 1.04, 1.02, 0));
+pintuPivot.add(daunPintu);
+dunia.add(pintuPivot);
+
+// Daun pintu kanan (engsel kanan di +1.16) agar jadi pintu ganda lengkap!
+const pintuPivotKanan = new THREE.Group();
+pintuPivotKanan.position.set(1.16, 0, 4.22);
+const daunPintuKanan = new THREE.Group();
+daunPintuKanan.add(box(1.16, 2.08, 0.1, matKayu(0x7a4826), -0.58, 1.04, 0));
+daunPintuKanan.add(box(0.76, 0.88, 0.12, matPolos(0xbde0ec, 0.25, 0.2), -0.58, 1.38, 0));
+daunPintuKanan.add(box(0.08, 0.28, 0.18, matPolos(0xd4a353, 0.3, 0.7), -1.04, 1.02, 0));
+pintuPivotKanan.add(daunPintuKanan);
+dunia.add(pintuPivotKanan);
+let doorAngle = 0, doorTarget = 0, doorManualOpen = 0;
+
+// ---------- Motor Parkir di Depan Warung ----------
+[-3.3, -2.0, 3.1].forEach((mx, i) => {
+  const mp = buatMotor(i % 2 === 0 ? 1 : -1);
+  // Hapus pengendara agar motor tampak terparkir
+  mp.grp.children.forEach(ch => { if (ch.position.y > 0.85) ch.visible = false; });
+  mp.grp.position.set(mx, -0.2, 6.95);
+  mp.grp.rotation.y = i === 2 ? -1.15 : 1.05;
+  kotaGrup.add(mp.grp);
+});
+
+// ---------- Atap Warung (Otomatis Transparan/Sembunyi saat Orbit Tinggi) ----------
+const atapGrup = new THREE.Group();
+dunia.add(atapGrup);
+const matAtap = new THREE.MeshStandardMaterial({ color: 0xb04a2b, roughness: 0.78, transparent: true, opacity: 0.94 });
+const atapKiri = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.24, 5.2), matAtap);
+atapKiri.position.set(0, 4.95, -1.75); atapKiri.rotation.x = 0.24; atapKiri.castShadow = true;
+const atapKanan = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.24, 5.2), matAtap);
+atapKanan.position.set(0, 4.95, 2.55); atapKanan.rotation.x = -0.24; atapKanan.castShadow = true;
+const bubungan = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.28, 0.45), matKayu(0x5c3419));
+bubungan.position.set(0, 5.58, 0.4);
+atapGrup.add(atapKiri, atapKanan, bubungan);
+
+// ---------- Lantai 2 VIP & Tangga Kayu (Upgrade Lantai 2 VIP Lv2) ----------
+const vipGrup = new THREE.Group();
+dunia.add(vipGrup);
+// Lantai balkon VIP di atas bagian kiri-tengah belakang
+vipGrup.add(box(7.2, 0.22, 3.8, matKayu(0x7c4a26), -1.35, 3.25, -1.85));
+// Pagar kayu pengaman balkon
+vipGrup.add(box(7.2, 0.08, 0.1, matKayu(0x5c3419), -1.35, 3.98, 0.02));
+for (let rx = -4.6; rx <= 2.1; rx += 0.95) {
+  vipGrup.add(box(0.08, 0.68, 0.08, matKayu(0x5c3419), rx, 3.65, 0.02));
+}
+// Tangga kayu di sisi kanan menuju lantai 2 VIP
+for (let st = 0; st < 8; st++) {
+  vipGrup.add(box(1.1, 0.14, 0.46, matKayu(0x9a6539), 3.65, 0.35 + st * 0.38, 1.8 - st * 0.46));
+}
+// Sofa merah & meja VIP di lantai 2
+vipGrup.add(box(2.1, 0.42, 0.72, matPolos(0x9c253d, 0.7), -2.4, 3.55, -2.5));
+vipGrup.add(box(2.1, 0.62, 0.2, matPolos(0x7a1a2d, 0.7), -2.4, 3.86, -2.78));
+vipGrup.add(box(1.2, 0.5, 0.65, matKayu(0xc48f5a), -2.4, 3.6, -1.65));
+// Papan VIP emas
+const vipSign = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.36, 0.08), matPolos(0xd4a353, 0.35, 0.7));
+vipSign.position.set(-2.4, 4.35, -0.02); vipGrup.add(vipSign);
+// Titik duduk VIP lantai 2
+const VIP_SEAT = { x: -2.4, y: 3.36, z: -2.35 };
+let vipDipakaiOleh = null;
+
+// ---------- Dekorasi Tambahan ----------
+const tanaman = new THREE.Group();
+tanaman.position.set(-4.15, 0.275, -2.15);
+tanaman.add(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.26, 0.55, 10), matPolos(0xc66b3d, 0.8)));
+tanaman.add(box(0.7, 0.6, 0.7, matPolos(0x2b9348, 0.7), 0, 0.65, 0));
+tanaman.add(box(0.46, 0.46, 0.46, matPolos(0x40b35e, 0.7), 0, 1.1, 0));
+dunia.add(tanaman);
+
+const lampuString = new THREE.Group();
+const bohlamMeshes = [];
+for (let i = -4; i <= 4; i++) {
+  const bm = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffe49e })
+  );
+  bm.position.set(i * 0.95, 4.18 - Math.cos(i * 0.4) * 0.18, -2.6);
+  lampuString.add(bm); bohlamMeshes.push(bm);
+}
+dunia.add(lampuString);
+
+// ---------- Meja & Kursi Duduk + Gelas di Meja ----------
+const DATA_MEJA = [
+  { mejaX: -2.4, mejaZ: 2.35, kursiX: -3.25, kursiZ: 2.35, hadap: Math.PI / 2 },
+  { mejaX:  2.4, mejaZ: 2.35, kursiX:  3.25, kursiZ: 2.35, hadap: -Math.PI / 2 },
+  { mejaX: -0.9, mejaZ: 3.15, kursiX: -1.75, kursiZ: 3.15, hadap: Math.PI / 2 },
+  { mejaX:  1.1, mejaZ: 3.15, kursiX:  1.95, kursiZ: 3.15, hadap: -Math.PI / 2 }
+];
+const setMejaKursi = DATA_MEJA.map((d, idx) => {
+  const grp = new THREE.Group();
+  grp.add(box(0.95, 0.09, 0.85, matKayu(0xa4713f), d.mejaX, 0.72, d.mejaZ));
+  grp.add(box(0.14, 0.7, 0.14, matKayu(0x5c381f), d.mejaX, 0.35, d.mejaZ));
+  grp.add(box(0.55, 0.06, 0.55, matKayu(0x4a2c17), d.mejaX, 0.03, d.mejaZ));
+  const cangkirMeja = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.19, 8), matPolos(0x6e472d, 0.4));
+  cangkirMeja.position.set(d.mejaX, 0.86, d.mejaZ); cangkirMeja.visible = false; grp.add(cangkirMeja);
+
+  const kg = new THREE.Group(); kg.position.set(d.kursiX, 0, d.kursiZ); kg.rotation.y = d.hadap;
+  kg.add(box(0.56, 0.08, 0.56, matKayu(0xc88450), 0, 0.44, 0));
+  for (const [lx, lz] of [[-0.22,-0.22],[0.22,-0.22],[-0.22,0.22],[0.22,0.22]]) {
+    kg.add(box(0.08, 0.44, 0.08, matKayu(0x5a361d), lx, 0.22, lz));
+  }
+  kg.add(box(0.56, 0.42, 0.08, matKayu(0x7a4a2a), 0, 0.68, -0.24));
+  grp.add(kg);
+  dunia.add(grp);
+  return { ...d, grp, cangkirMeja, idx, dipakaiOleh: null };
+});
+
+// ---------- Pembuat Karakter 3D ----------
+function buatKarakter(warnaBaju, warnaKulit, warnaRambut, opts = {}) {
+  const { isStaf = false, tipe = 'biasa' } = opts;
+  const root = new THREE.Group(), badanGrup = new THREE.Group();
+  root.add(badanGrup);
+  const matKulit = matPolos(warnaKulit, 0.7), matBaju = matPolos(warnaBaju, 0.75), matCelana = matPolos(0x2b3a55, 0.8);
+
+  const kakiKiri = new THREE.Group(); kakiKiri.position.set(-0.14, 0.68, 0);
+  kakiKiri.add(box(0.22, 0.64, 0.22, matCelana, 0, -0.32, 0));
+  kakiKiri.add(box(0.24, 0.1, 0.28, matPolos(0x3b2416), 0, -0.63, 0.03));
+
+  const kakiKanan = new THREE.Group(); kakiKanan.position.set(0.14, 0.68, 0);
+  kakiKanan.add(box(0.22, 0.64, 0.22, matCelana, 0, -0.32, 0));
+  kakiKanan.add(box(0.24, 0.1, 0.28, matPolos(0x3b2416), 0, -0.63, 0.03));
+
+  const torso = box(0.58, 0.64, 0.34, matBaju, 0, 1.0, 0);
+  if (isStaf) torso.add(box(0.42, 0.48, 0.04, matKayu(0x6e3f22), 0, -0.06, 0.18));
+
+  const tanganKiri = new THREE.Group(); tanganKiri.position.set(-0.39, 1.24, 0);
+  tanganKiri.add(box(0.18, 0.52, 0.18, matKulit, 0, -0.22, 0));
+  const tanganKanan = new THREE.Group(); tanganKanan.position.set(0.39, 1.24, 0);
+  tanganKanan.add(box(0.18, 0.52, 0.18, matKulit, 0, -0.22, 0));
+
+  const kepala = new THREE.Group(); kepala.position.set(0, 1.56, 0);
+  kepala.add(box(0.5, 0.48, 0.46, matKulit, 0, 0, 0));
+  if (tipe === 'ojol') {
+    kepala.add(box(0.54, 0.24, 0.52, matPolos(0x1db954, 0.4), 0, 0.18, 0));
+    kepala.add(box(0.5, 0.08, 0.12, matPolos(0x222, 0.2), 0, 0.08, 0.25));
+  } else if (tipe === 'vip') {
+    kepala.add(box(0.56, 0.08, 0.52, matPolos(0x222, 0.6), 0, 0.24, 0));
+    kepala.add(box(0.36, 0.26, 0.34, matPolos(0x3a2e25, 0.6), 0, 0.38, 0));
+  } else {
+    kepala.add(box(0.52, 0.15, 0.48, matPolos(warnaRambut, 0.8), 0, 0.22, -0.01));
+  }
+  kepala.add(box(0.08, 0.09, 0.04, matPolos(0x1b1410), -0.12, 0.02, 0.23));
+  kepala.add(box(0.08, 0.09, 0.04, matPolos(0x1b1410), 0.12, 0.02, 0.23));
+  kepala.add(box(0.14, 0.04, 0.03, matPolos(0x4a251a), 0, -0.12, 0.23));
+
+  const itemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.18, 8), matPolos(0x6e472d, 0.4));
+  itemMesh.position.set(0.1, -0.45, 0.18); itemMesh.visible = false; tanganKanan.add(itemMesh);
+
+  badanGrup.add(kakiKiri, kakiKanan, torso, tanganKiri, tanganKanan, kepala);
+  return { root, badanGrup, kakiKiri, kakiKanan, tanganKiri, tanganKanan, kepala, itemMesh };
+}
+
+const POSISI_STAF = [-1.45, 0.35, 1.55];
+const daftarStaf = [];
+function sinkronKaryawan() {
+  while (daftarStaf.length < s.karyawan) {
+    const idx = daftarStaf.length;
+    const ch = buatKarakter(idx === 0 ? 0xf7f1e6 : idx === 1 ? 0x2a9d8f : 0x3a86ff, KULIT_LIST[idx % 3], RAMBUT_LIST[idx % 4], { isStaf: true });
+    const sx = POSISI_STAF[idx] !== undefined ? POSISI_STAF[idx] : 0;
+    ch.root.position.set(sx, 0, -2.28);
+    dunia.add(ch.root);
+    daftarStaf.push({ idx, char: ch, kerja: null, lompat: 0, bicara: null, homeX: sx });
+  }
+  daftarStaf.forEach((st, i) => { st.char.root.visible = i < s.karyawan && !(modeFPP && i === 0); });
+}
+
+function sinkronUpgradeVisual() {
+  grupMesin.forEach((m, i) => m.visible = i < s.mesin);
+  setMejaKursi.forEach((m, i) => m.grp.visible = i < s.meja);
+  terasLv2.visible = s.tempat >= 2;
+  terasLv3.visible = s.tempat >= 3;
+  qrisGrup.visible = s.qris >= 2;
+  tanaman.visible = s.dekor >= 2;
+  lampuString.visible = s.dekor >= 3;
+  vipGrup.visible = s.vip >= 2;
+  atapGrup.position.y = s.vip >= 2 ? 1.5 : 0;
+  sinkronKaryawan();
+  sinkronStokVisual();
+  gambarTeksturMenu();
+}
+
+// ---------- Kamera: Orbit 3D (Putar/Miring/Zoom) & Mode FPP Kasir ----------
+let modeFPP = false;
+let yawTarget = -0.18, yawNow = -0.18;
+let pitchTarget = 0.42, pitchNow = 0.42;
+let camDist = 13.8, camDistTarget = 13.8;
+let fppYaw = 0, fppPitch = -0.05;
+let playerPos = { x: -1.35, z: -2.05 };
+let itemDiTangan = null; // null | 'mi_mentah' | 'mi_matang' | 'kopi'
+const keys = {};
+const dpad = { atas: false, bawah: false, kiri: false, kanan: false };
+
+function setItemTangan(val) {
+  itemDiTangan = val;
+  const label = val === 'mi_mentah' ? 'Mi Instan (Mentah)'
+    : val === 'mi_matang' ? 'Semangkuk Mi Panas'
+    : val === 'kopi' ? 'Secangkir Kopi'
+    : 'Kosong';
+  $('fpp-tangan').textContent = 'Tangan: ' + label;
+}
+
+function setModeFPP(aktif) {
+  modeFPP = aktif;
+  $('btn-fpp').classList.toggle('aktif', modeFPP);
+  $('btn-fpp').textContent = modeFPP ? '🎥 TPP' : '🚶 FPP';
+  $('btn-fpp2').textContent = 'Mode FPP: ' + (modeFPP ? 'NYALA' : 'MATI');
+  $('btn-fpp2').classList.toggle('aktif', modeFPP);
+  $('fpp-hud').classList.toggle('tampil', modeFPP);
+  if (modeFPP) setDrawer(false);
+  if (daftarStaf[0]) daftarStaf[0].char.root.visible = !modeFPP && s.karyawan >= 1;
+  notif(modeFPP ? 'Mode FPP aktif! WASD / D-pad untuk jalan, E untuk ambil/berikan.' : 'Kembali ke mode 3D Orbit.');
+}
+
+function aksiInteraksiFPP() {
+  if (!modeFPP) return;
+  const px = playerPos.x, pz = playerPos.z;
+  // Dekat pintu depan? Buka/tutup
+  if (Math.hypot(px - 0, pz - 4.2) < 1.8) {
+    doorManualOpen = doorManualOpen > 0 ? 0 : 4.0;
+    bunyiPop(); notif(doorManualOpen > 0 ? 'Pintu dibuka!' : 'Pintu ditutup.'); return;
+  }
+  // Dekat rak belakang (Mi Instan)
+  if (Math.hypot(px - 1.85, pz + 3.0) < 1.9) {
+    if (s.stokMi > 0) {
+      setItemTangan('mi_mentah'); bunyiPop(); notif('Mengambil Mi Instan dari rak! Masak di kompor.');
+    } else notif('Stok Mi habis! Belanja stok dulu.');
+    return;
+  }
+  // Dekat kompor (Masak Mi)
+  if (itemDiTangan === 'mi_mentah' && Math.hypot(px + 2.9, pz + 2.5) < 1.9) {
+    setItemTangan('mi_matang'); bunyiPop(); notif('Mi sudah matang! Antarkan ke pembeli.'); return;
+  }
+  // Dekat mesin espresso / kopi
+  if (Math.hypot(px - 0.1, pz + 1.8) < 2.2 && !itemDiTangan) {
+    if (s.stokKopi > 0) {
+      setItemTangan('kopi'); bunyiPop(); notif('Mengambil kopi hangat dari mesin espresso!');
+    } else notif('Stok Kopi habis! Belanja stok dulu.');
+    return;
+  }
+  // Dekat pembeli yang antre? Berikan barang / layani!
+  const pembeli = tamu.find(t => t.slot !== null && !t.jalan && Math.hypot(t.char.root.position.x - px, t.char.root.position.z - pz) < 3.2);
+  if (pembeli) {
+    setItemTangan(null);
+    layani(pembeli);
+    return;
+  }
+  notif('Dekati rak mi, kompor, mesin kopi, pintu, atau pembeli lalu tekan E!');
+}
+
+function updateKamera() {
+  if (modeFPP) {
+    camera.position.set(playerPos.x, 1.85, playerPos.z);
+    const lookX = camera.position.x + Math.sin(fppYaw) * Math.cos(fppPitch) * 6;
+    const lookY = camera.position.y + Math.sin(fppPitch) * 6;
+    const lookZ = camera.position.z + Math.cos(fppYaw) * Math.cos(fppPitch) * 6;
+    camera.lookAt(lookX, lookY, lookZ);
+  } else {
+    camDist = lerp(camDist, camDistTarget, 0.14);
+    const horiz = Math.cos(pitchNow) * camDist;
+    camera.position.set(
+      Math.sin(yawNow) * horiz,
+      Math.sin(pitchNow) * camDist + 1.1,
+      Math.cos(yawNow) * horiz
+    );
+    camera.lookAt(0, 1.1, s.tempat >= 2 ? 0.8 : -0.1);
+  }
+}
+
+let isDragging = false, lastX = 0, lastY = 0, dragDist = 0;
+canvas.addEventListener('pointerdown', e => {
+  bukaAudio(); isDragging = true; lastX = e.clientX; lastY = e.clientY; dragDist = 0;
+});
+window.addEventListener('pointermove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  dragDist += Math.abs(dx) + Math.abs(dy);
+  if (modeFPP) {
+    fppYaw = clamp(fppYaw - dx * 0.006, -1.35, 1.35);
+    fppPitch = clamp(fppPitch - dy * 0.005, -0.55, 0.55);
+  } else {
+    yawTarget -= dx * 0.008;
+    pitchTarget = clamp(pitchTarget + dy * 0.006, 0.14, 1.18);
+  }
+});
+window.addEventListener('pointerup', e => {
+  if (!isDragging) return; isDragging = false;
+  if (dragDist < 9) tanganiKetuk(e);
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (!modeFPP) camDistTarget = clamp(camDistTarget + e.deltaY * 0.01, 5.5, 28);
+}, { passive: false });
+
+// Pinch to zoom untuk layar sentuh
+let lastPinchDist = null;
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length === 2 && !modeFPP) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.hypot(dx, dy);
+    if (lastPinchDist !== null) {
+      camDistTarget = clamp(camDistTarget - (dist - lastPinchDist) * 0.04, 5.5, 28);
+    }
+    lastPinchDist = dist;
+  }
+}, { passive: true });
+canvas.addEventListener('touchend', () => { lastPinchDist = null; });
+
+$('putar-kiri').onclick = () => modeFPP ? fppYaw = clamp(fppYaw + 0.35, -1.35, 1.35) : (yawTarget += 0.42);
+$('putar-kanan').onclick = () => modeFPP ? fppYaw = clamp(fppYaw - 0.35, -1.35, 1.35) : (yawTarget -= 0.42);
+$('miring-atas').onclick = () => modeFPP ? fppPitch = clamp(fppPitch + 0.16, -0.55, 0.55) : (pitchTarget = clamp(pitchTarget + 0.18, 0.14, 1.18));
+$('miring-bawah').onclick = () => modeFPP ? fppPitch = clamp(fppPitch - 0.16, -0.55, 0.55) : (pitchTarget = clamp(pitchTarget - 0.18, 0.14, 1.18));
+$('zoom-in').onclick = () => { if (!modeFPP) camDistTarget = clamp(camDistTarget - 2.2, 5.5, 28); };
+$('zoom-out').onclick = () => { if (!modeFPP) camDistTarget = clamp(camDistTarget + 2.2, 5.5, 28); };
+$('putar-reset').onclick = () => { yawTarget = -0.18; pitchTarget = 0.42; camDistTarget = 13.8; fppYaw = 0; fppPitch = -0.05; };
+$('btn-fpp').onclick = () => { bukaAudio(); setModeFPP(!modeFPP); };
+$('btn-fpp2').onclick = () => { bukaAudio(); setModeFPP(!modeFPP); };
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyE' && modeFPP) aksiInteraksiFPP();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+for (const [id, dir] of [['dp-atas','atas'],['dp-bawah','bawah'],['dp-kiri','kiri'],['dp-kanan','kanan']]) {
+  const el = $(id);
+  el.addEventListener('pointerdown', e => { e.preventDefault(); dpad[dir] = true; });
+  el.addEventListener('pointerup', () => dpad[dir] = false);
+  el.addEventListener('pointerleave', () => dpad[dir] = false);
+}
+$('btn-ambil').onclick = () => { bukaAudio(); aksiInteraksiFPP(); };
+$('btn-ngobrol').onclick = () => {
+  s.ngobrol = !s.ngobrol;
+  if (s.ngobrol) ucapkan('Suara ngobrol karakter aktif!', 1.0, 1.05, true);
+  simpan();
+};
+$('btn-atap').onclick = () => { s.atap = !s.atap; bunyiPop(); simpan(); };
+
+
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function tanganiKetuk(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  if (raycaster.intersectObjects([daunPintu, daunPintuKanan], true).length > 0) { doorManualOpen = doorManualOpen > 0 ? 0 : 4.0; bunyiPop(); return; }
+  if (raycaster.intersectObject(kucingGrup, true).length > 0) {
+    kucingCepat = 1.2; bunyiKucing(); notif('Meow! Kucing hoki doakan laris!'); return;
+  }
+  for (const t of tamu) {
+    if (t.slot !== null && raycaster.intersectObject(t.char.root, true).length > 0) {
+      layani(t); return;
+    }
+  }
+  for (const st of daftarStaf) {
+    if (st.char.root.visible && raycaster.intersectObject(st.char.root, true).length > 0) {
+      st.lompat = 0.4; bunyiPop(); return;
+    }
+  }
+}
+
+// ---------- State Simulasi ----------
+const SLOT_X = [-2.2, -0.2, 1.8], SLOT_Z = 0.05;
+let tamu = [], uangTerbang = [], uap = [], efekTeks = [];
+let tunggu = 0.8, waktu = 0, kucingCepat = 0;
+let pendingManual = null; // { st, p, kembali, terkumpul }
+
+function pilihUangBayar(harga) {
+  if (Math.random() < 0.35) return harga;
+  const k = [10000, 20000, 50000, 100000].filter(n => n > harga);
+  return k.length ? k[Math.random() < 0.72 ? 0 : Math.min(1, k.length - 1)] : harga;
+}
+
+function lemparUang3D(fromPos, toPos, nominal, delay = 0) {
+  const info = warnaLembar(nominal);
+  const uc = document.createElement('canvas'); uc.width = 128; uc.height = 64;
+  const x = uc.getContext('2d');
+  x.fillStyle = info.warna; x.fillRect(0, 0, 128, 64);
+  x.strokeStyle = info.tepi; x.lineWidth = 6; x.strokeRect(3, 3, 122, 58);
+  x.fillStyle = 'rgba(255,255,255,0.28)'; x.beginPath(); x.arc(64, 32, 18, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#fff'; x.font = 'bold 20px Verdana'; x.textAlign = 'center'; x.fillText(rp(nominal), 64, 39);
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.03, 0.34),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(uc) })
+  );
+  mesh.visible = false; dunia.add(mesh);
+  uangTerbang.push({ mesh, from: fromPos.clone(), to: toPos.clone(), t: -delay, durasi: 0.65 });
+}
+
+function datang() {
+  const slot = [0, 1, 2].find(i => !tamu.some(t => t.slot === i));
+  if (slot === undefined) return;
+  const menu = acak(MENU);
+  const harga = hargaMenu(menu[1]);
+  const r = Math.random();
+  const tipe = r < 0.16 ? 'ojol' : (r < 0.28 ? 'vip' : 'biasa');
+  const bayarQris = s.qris >= 2 && Math.random() < 0.35;
+  const dibayar = bayarQris ? harga : pilihUangBayar(harga);
+  const baju = tipe === 'ojol' ? 0x1db954 : (tipe === 'vip' ? 0x2c221b : acak(BAJU_TAMU));
+  const ch = buatKarakter(baju, acak(KULIT_LIST), acak(RAMBUT_LIST), { tipe });
+  const spawnSisi = Math.random() < 0.5 ? -8.5 : 8.5;
+  ch.root.position.set(spawnSisi, 0, 6.2); dunia.add(ch.root);
+  tamu.push({
+    char: ch, slot, menu, harga, dibayar, bayarQris, tipe,
+    tip: tipe === 'vip' ? 5000 : 0,
+    sabar: tipe === 'vip' ? 28 : 34, maksSabar: tipe === 'vip' ? 28 : 34,
+    fase: Math.random() * 6, jalan: true, walkBlend: 1, sitBlend: 0,
+    minum: 0, habis: false, marah: false, kursi: null, sedangDilayani: false, teksAkhir: null,
+    lamaNgopi: 14 + Math.random() * 8, mainGame: Math.random() < 0.45, chatTimer: 3 + Math.random() * 4, pakaiVip: false,
+    tahapMasuk: 0, tahapKeluar: 0, keluarX: Math.random() < 0.5 ? -9.2 : 9.2
+  });
+}
+
+function layani(target) {
+  if (pendingManual) return;
+  const stafKosong = daftarStaf.find(st => st.idx < s.karyawan && !st.kerja);
+  if (!stafKosong) return;
+  const p = target || tamu.filter(t => t.slot !== null && !t.jalan && !t.sedangDilayani).sort((a, b) => a.sabar - b.sabar)[0];
+  if (!p || p.slot === null || p.jalan || p.sedangDilayani) return;
+
+  // Cek stok rak belakang
+  const butuhMi = p.menu[0].startsWith('Mi');
+  if (butuhMi && s.stokMi <= 0) {
+    notif('Stok Mi habis! Buka tab Stok & Misi untuk belanja.');
+    return;
+  }
+  if (!butuhMi && !p.menu[3] && s.stokKopi <= 0) {
+    notif('Stok Kopi habis! Buka tab Stok & Misi untuk belanja.');
+    return;
+  }
+
+  bunyiPop();
+  p.sedangDilayani = true;
+  const faktor = 1 + (s.mesin - 1) * 0.4;
+  stafKosong.kerja = { p, t: 0, lama: 2.3 / faktor, isMi: butuhMi };
+  stafKosong.bicara = { teks: butuhMi ? 'Masak mi di kompor!' : (p.menu[3] ? 'Disiapkan ya!' : 'Seduh kopi dulu!'), t: 1.5 };
+}
+
+function bukaKasirManual(st, p, kembali) {
+  pendingManual = { st, p, kembali, terkumpul: 0 };
+  $('mk-info').innerHTML = `${p.menu[0]}: <b>${rp(p.harga)}</b> · Bayar: <b>${rp(p.dibayar)}</b><br>Kembalian: <b>${rp(kembali)}</b>`;
+  $('mk-sum').textContent = 'Rp0';
+  $('modal-kasir').classList.add('tampil');
+}
+
+function finalisasiTransaksi(st, p, bonusTepat = 0) {
+  const totalMasuk = p.harga + p.tip + bonusTepat;
+  const kembali = p.dibayar - p.harga;
+  s.uang += totalMasuk;
+  s.omzet += totalMasuk;
+  s.terjual++;
+  s.hitungMenu[p.menu[0]] = (s.hitungMenu[p.menu[0]] || 0) + 1;
+
+  // Kurangi stok visual di rak belakang
+  if (p.menu[0].startsWith('Mi') && s.stokMi > 0) s.stokMi--;
+  else if (!p.menu[3] && s.stokKopi > 0) s.stokKopi--;
+  sinkronStokVisual();
+
+  // Misi harian
+  s.misiProgres++;
+  if (s.misiProgres >= s.misiTarget) {
+    s.uang += s.misiBonus;
+    notif(`🎉 Target Hari ${s.hari} tercapai! Bonus ${rp(s.misiBonus)}!`);
+    s.hari++; s.misiProgres = 0; s.misiTarget += 2; s.misiBonus += 10000;
+  }
+
+  const posTamu = p.char.root.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+  const posKasir = st.char.root.position.clone().add(new THREE.Vector3(0, 1.35, 0.65));
+
+  if (p.bayarQris) {
+    st.bicara = { teks: 'Scan QRIS lunas!', t: 2.2 };
+    bunyiQris();
+  } else {
+    lemparUang3D(posTamu, posKasir, p.dibayar, 0);
+    if (kembali > 0) {
+      st.bicara = { teks: `Kembalian ${rp(kembali)} ya!`, t: 2.7 };
+      ucapkan(`Kembalian ${Math.round(kembali)} rupiah ya, makasih!`, 1.0, 1.1, true);
+      lemparUang3D(posKasir, posTamu, kembali, 0.4);
+    } else {
+      st.bicara = { teks: 'Uang pas, makasih!', t: 2.1 };
+      ucapkan('Uang pas, makasih ya!', 1.0, 1.1, true);
+    }
+    bunyiKoin();
+  }
+
+  efekTeks.push({
+    pos: p.char.root.position.clone().add(new THREE.Vector3(0, 2.2, 0)),
+    t: 1.45, teks: `+${rp(totalMasuk)}${p.tip ? ' (VIP!)' : ''}`
+  });
+
+  p.char.itemMesh.visible = true;
+  p.char.itemMesh.material = matPolos(p.menu[2], 0.45);
+  if (p.tipe === 'vip' && s.vip >= 2 && !vipDipakaiOleh) {
+    p.pakaiVip = true; vipDipakaiOleh = p; p.kursi = setMejaKursi[0];
+  } else if (p.tipe !== 'ojol') {
+    const k = setMejaKursi.find((m, i) => i < s.meja && !m.dipakaiOleh);
+    if (k) { p.kursi = k; k.dipakaiOleh = p; }
+  }
+  p.slot = null; p.sedangDilayani = false;
+  p.teksAkhir = p.tipe === 'ojol' ? 'Antar dulu!' : (p.tipe === 'vip' ? 'Mantap, bonus!' : 'Makasih!');
+  st.kerja = null;
+  simpan();
+}
+
+function gerakKe(char, tx, tz, dt, kec = 2.65) {
+  const dx = tx - char.position.x, dz = tz - char.position.z;
+  const j = Math.hypot(dx, dz), langkah = kec * dt;
+  if (j > langkah) {
+    char.position.x += (dx / j) * langkah;
+    char.position.z += (dz / j) * langkah;
+    let diff = Math.atan2(dx, dz) - char.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    char.rotation.y += diff * Math.min(1, dt * 10);
+    return true;
+  }
+  char.position.x = tx; char.position.z = tz; return false;
+}
+
+function poseKarakter(c, wf, sf, fase, minum = false) {
+  const ayun = Math.sin(fase) * 0.65 * wf;
+  const bob = Math.abs(Math.sin(fase)) * 0.08 * wf;
+  c.badanGrup.position.y = bob - sf * 0.24;
+  c.kakiKiri.rotation.x = lerp(ayun, -1.45, sf);
+  c.kakiKanan.rotation.x = lerp(-ayun, -1.45, sf);
+  c.tanganKiri.rotation.x = lerp(-ayun * 0.9, -0.35, sf);
+  c.tanganKanan.rotation.x = minum ? -1.15 : lerp(ayun * 0.9, -0.5, sf);
+}
+
+// ---------- Siklus Siang–Malam ----------
+function updateSuasanaHari(dt) {
+  if (s.modeWaktu === 'auto') faseWaktu = (faseWaktu + dt * 0.012) % 1;
+  else if (s.modeWaktu === 'Pagi') faseWaktu = 0.15;
+  else if (s.modeWaktu === 'Sore') faseWaktu = 0.52;
+  else faseWaktu = 0.85;
+
+  let malamAmt = 0;
+  if (faseWaktu < 0.35) {
+    // Pagi cerah
+    hemi.color.setHex(0xfff7e6); hemi.intensity = 0.72; sun.intensity = 0.8; sun.color.setHex(0xfff2d6);
+    stage.style.background = 'linear-gradient(180deg, #87c4d6 0%, #d4e8ed 58%, #dfcba5 100%)';
+  } else if (faseWaktu < 0.65) {
+    // Sore keemasan
+    malamAmt = 0.35;
+    hemi.color.setHex(0xffd2a1); hemi.intensity = 0.58; sun.intensity = 0.65; sun.color.setHex(0xffb36b);
+    stage.style.background = 'linear-gradient(180deg, #e59866 0%, #f5cba7 55%, #b98a6c 100%)';
+  } else {
+    // Malam hangat
+    malamAmt = 1.0;
+    hemi.color.setHex(0x6b7fa8); hemi.intensity = 0.36; sun.intensity = 0.25; sun.color.setHex(0x9fb8e8);
+    stage.style.background = 'linear-gradient(180deg, #1b2845 0%, #274060 58%, #1e1b26 100%)';
+  }
+  lampuMalam.intensity = s.dekor >= 3 ? malamAmt * 1.4 : malamAmt * 0.7;
+  matSignDepan.emissiveIntensity = malamAmt * 0.65;
+  bohlamMeshes.forEach(b => b.material.color.setHex(malamAmt > 0.2 ? 0xffefad : 0xdccaa5));
+  lampuJalanMat.forEach(m => m.color.setHex(malamAmt > 0.25 ? 0xffe896 : 0xb5bec2));
+  matJendelaList.forEach(m => {
+    m.color.setHex(malamAmt > 0.45 ? 0xffd97d : (malamAmt > 0.15 ? 0xffb36b : 0x9fc5d6));
+    m.opacity = malamAmt > 0.45 ? 0.92 : 0.72;
+  });
+}
+
+// ---------- Loop Utama ----------
+let lastSec = -1;
+function update(dt) {
+  waktu += dt;
+  // Gerak jalan-jalan di Mode FPP (WASD / Arrow / D-pad)
+  if (modeFPP) {
+    const fwd = (keys['KeyW'] || keys['ArrowUp'] || dpad.atas ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] || dpad.bawah ? 1 : 0);
+    const str = (keys['KeyD'] || keys['ArrowRight'] || dpad.kanan ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] || dpad.kiri ? 1 : 0);
+    if (fwd !== 0 || str !== 0) {
+      const sp = 3.8 * dt;
+      const sx = Math.sin(fppYaw), cz = Math.cos(fppYaw);
+      playerPos.x = clamp(playerPos.x + (fwd * sx - str * cz) * sp, -4.4, 4.4);
+      playerPos.z = clamp(playerPos.z + (fwd * cz + str * sx) * sp, -3.1, 7.6);
+    }
+  }
+  // Animasi buka/tutup pintu depan saat ada tamu/pemain dekat pintu
+  doorManualOpen = Math.max(0, doorManualOpen - dt);
+  const adaDekatPintu = tamu.some(t => Math.hypot(t.char.root.position.x, t.char.root.position.z - 4.22) < 2.35)
+    || (modeFPP && Math.hypot(playerPos.x, playerPos.z - 4.2) < 1.9);
+  doorTarget = (adaDekatPintu || doorManualOpen > 0) ? 1.4 : 0;
+  if (doorTarget > 0.5 && doorAngle < 0.08 && !window.__doorChimeCooldown) {
+    bunyiBelPintu();
+    window.__doorChimeCooldown = true;
+    setTimeout(() => { window.__doorChimeCooldown = false; }, 1600);
+  }
+  doorAngle = lerp(doorAngle, doorTarget, Math.min(1, dt * 7));
+  pintuPivot.rotation.y = doorAngle;
+  pintuPivotKanan.rotation.y = -doorAngle;
+
+  // Atap otomatis transparan/tersembunyi saat kamera tinggi di Orbit agar isi toko tetap jelas
+  const showAtap = s.atap && (modeFPP || pitchNow < 0.34);
+  atapGrup.visible = showAtap;
+
+  tamu.forEach(t => { if (t.teksTimer > 0) t.teksTimer -= dt; });
+  voTimer -= dt;
+  if (voTimer <= 0 && s.ngobrol) {
+    voTimer = 13 + Math.random() * 10;
+    const baris = acak(VOICE_OVER_RAME);
+    ucapkan(baris, 0.92 + Math.random() * 0.28, 1.0 + Math.random() * 0.14);
+    if (daftarStaf[0] && !daftarStaf[0].bicara) {
+      daftarStaf[0].bicara = { teks: baris, t: 3.0 };
+    }
+  }
+  yawNow = lerp(yawNow, yawTarget, Math.min(1, dt * 8));
+  pitchNow = lerp(pitchNow, pitchTarget, Math.min(1, dt * 8));
+  updateKamera();
+  updateSuasanaHari(dt);
+
+  const sec = new Date().getSeconds();
+  if (sec !== lastSec) { lastSec = sec; updateJamDinding(); }
+
+  balingGrup.rotation.z += dt * 9.5;
+  kucingCepat = Math.max(0, kucingCepat - dt);
+  lenganKucing.rotation.z = -0.3 + Math.sin(waktu * (kucingCepat > 0 ? 18 : 5)) * 0.55;
+
+  let adaKopi = false, adaMi = false;
+  daftarStaf.forEach((st, i) => {
+    if (i >= s.karyawan) return;
+    st.lompat = Math.max(0, st.lompat - dt);
+    st.char.root.position.y = Math.sin((st.lompat / 0.4) * Math.PI) * 0.55;
+    if (st.bicara && (st.bicara.t -= dt) <= 0) st.bicara = null;
+
+    if (st.kerja) {
+      if (st.kerja.isMi) {
+        adaMi = true;
+        // Staf jalan ke kompor dengan posisi terpisah agar tidak bertumpuk di Lv2/Lv3
+        const targetStoveX = -2.65 + i * 0.45;
+        const jalan = gerakKe(st.char.root, targetStoveX, -2.38, dt, 2.8);
+        poseKarakter(st.char, jalan ? 0.8 : 0.3, 0, waktu * 11 + i);
+      } else {
+        adaKopi = true;
+        const jalan = gerakKe(st.char.root, st.homeX, -2.28, dt, 2.8);
+        poseKarakter(st.char, jalan ? 0.7 : 0.35, 0, waktu * 12 + i);
+      }
+      if (!pendingManual) {
+        st.kerja.t += dt;
+        if (st.kerja.t >= st.kerja.lama) {
+          const p = st.kerja.p;
+          const kembali = p.dibayar - p.harga;
+          if (s.manual && !p.bayarQris && kembali > 0) {
+            if (!pendingManual) bukaKasirManual(st, p, kembali);
+          } else {
+            finalisasiTransaksi(st, p);
+          }
+        }
+      }
+    } else {
+      const jalan = gerakKe(st.char.root, st.homeX, -2.28, dt, 2.8);
+      if (!jalan) st.char.root.rotation.y = lerp(st.char.root.rotation.y, 0, Math.min(1, dt * 8));
+      poseKarakter(st.char, jalan ? 0.8 : 0.04, 0, waktu * 4 + i);
+    }
+  });
+
+  apiKompor.visible = adaMi;
+  if (adaMi && Math.random() < dt * 2.2) bunyiDesis(0.16, 0.018);
+  if (adaMi && Math.random() < dt * 9) {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+    p.position.set(-3.1 + (Math.random() - 0.5) * 0.25, 1.5, -2.95);
+    dunia.add(p); uap.push({ mesh: p, t: 0.85 });
+  }
+  grupMesin.forEach((m, i) => {
+    if (!m.visible) return;
+    const nyala = adaKopi && i < s.mesin;
+    m.userData.lampu.material.color.setHex(nyala ? (Math.sin(waktu * 14) > 0 ? 0x57e389 : 0x1f7a3e) : 0xe63946);
+    if (nyala && Math.random() < dt * 1.8) bunyiDesis(0.14, 0.015);
+    if (nyala && Math.random() < dt * 6) {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+      p.position.set(m.position.x + (Math.random() - 0.5) * 0.2, 1.85, m.position.z + 0.35);
+      dunia.add(p); uap.push({ mesh: p, t: 0.8 });
+    }
+  });
+  for (let i = uap.length - 1; i >= 0; i--) {
+    const u = uap[i]; u.t -= dt; u.mesh.position.y += dt * 0.9; u.mesh.scale.addScalar(dt);
+    u.mesh.material.opacity = Math.max(0, u.t * 0.75);
+    if (u.t <= 0) { dunia.remove(u.mesh); uap.splice(i, 1); }
+  }
+
+  tunggu -= dt;
+  if (tunggu <= 0) { datang(); tunggu = 3.9 / (1 + (s.promo - 1) * 0.35); }
+
+  for (let i = tamu.length - 1; i >= 0; i--) {
+    const t = tamu[i]; let inginDuduk = false;
+    if (t.slot !== null) {
+      if (t.tahapMasuk === 0) {
+        t.jalan = gerakKe(t.char.root, 0, 5.2, dt);
+        if (!t.jalan) t.tahapMasuk = 1;
+      } else if (t.tahapMasuk === 1) {
+        t.jalan = gerakKe(t.char.root, 0, 2.4, dt);
+        if (!t.jalan) t.tahapMasuk = 2;
+      } else {
+        t.jalan = gerakKe(t.char.root, SLOT_X[t.slot], SLOT_Z, dt);
+      }
+      if (t.tahapMasuk === 2 && !t.jalan) {
+        t.char.root.rotation.y = lerp(t.char.root.rotation.y, Math.PI, Math.min(1, dt * 8));
+        if (!t.sedangDilayani && !pendingManual) t.sabar -= dt;
+        if (!t.sudahNgomongPesan) {
+          t.sudahNgomongPesan = true;
+          const kalimat = acak([
+            `Bang, beli ${t.menu[0]} satu ya!`,
+            `Mas, pesan ${t.menu[0]} satu dong.`,
+            `Beli ${t.menu[0]} satu ya, makasih!`
+          ]);
+          t.teksOrder = kalimat;
+          ucapkan(kalimat, 0.88 + (t.fase % 3) * 0.14, 1.04, true);
+        }
+      }
+      if (t.sabar <= 0) { t.slot = null; t.marah = true; t.teksAkhir = 'Lama banget!'; }
+    } else if (t.kursi && !t.habis) {
+      t.jalan = gerakKe(t.char.root, t.kursi.kursiX, t.kursi.kursiZ, dt);
+      if (!t.jalan) {
+        inginDuduk = true; t.char.root.rotation.y = t.kursi.hadap; t.minum += dt;
+        t.kursi.cangkirMeja.visible = true;
+        t.kursi.cangkirMeja.material.color.set(t.menu[2]);
+        if (t.pakaiVip) { t.char.root.position.set(VIP_SEAT.x, VIP_SEAT.y, VIP_SEAT.z); t.char.root.rotation.y = 0; }
+        t.chatTimer -= dt;
+        if (t.chatTimer <= 0) {
+          t.chatTimer = 5.5 + Math.random() * 5;
+          if (t.mainGame) {
+            const teriak = acak(TERIAKAN_GAME);
+            t.teksAkhir = teriak; t.teksTimer = 2.8;
+            ucapkan(teriak, 1.15, 1.18);
+          } else {
+            const obrol = acak(OBROLAN_KERJA);
+            t.teksAkhir = obrol; t.teksTimer = 3.0;
+            ucapkan(obrol, 0.92 + (t.fase % 2) * 0.15, 1.0);
+          }
+        }
+        if (t.minum > t.lamaNgopi) {
+          t.habis = true; t.kursi.cangkirMeja.visible = false;
+          if (t.pakaiVip) { t.char.root.position.set(3.4, 0, 1.2); vipDipakaiOleh = null; t.pakaiVip = false; }
+          t.kursi.dipakaiOleh = null; t.kursi = null; t.teksAkhir = 'Enak banget!';
+        }
+      }
+    } else {
+      if (t.tahapKeluar === 0) {
+        t.jalan = gerakKe(t.char.root, 0, 2.6, dt);
+        if (!t.jalan) t.tahapKeluar = 1;
+      } else if (t.tahapKeluar === 1) {
+        t.jalan = gerakKe(t.char.root, 0, 5.8, dt);
+        if (!t.jalan) t.tahapKeluar = 2;
+      } else {
+        t.jalan = gerakKe(t.char.root, t.keluarX, 6.2, dt);
+        if (!t.jalan) { dunia.remove(t.char.root); tamu.splice(i, 1); continue; }
+      }
+    }
+    t.walkBlend = lerp(t.walkBlend, t.jalan ? 1 : 0, Math.min(1, dt * 10));
+    t.sitBlend = lerp(t.sitBlend, inginDuduk ? 1 : 0, Math.min(1, dt * 9));
+    poseKarakter(t.char, t.walkBlend, t.sitBlend, waktu * 10 + t.fase, inginDuduk && Math.sin(waktu * 4.5 + t.fase) > 0.45);
+  }
+
+  if (s.auto && !pendingManual) layani();
+
+  for (let i = uangTerbang.length - 1; i >= 0; i--) {
+    const u = uangTerbang[i]; u.t += dt;
+    if (u.t >= 0) {
+      u.mesh.visible = true;
+      const p = clamp(u.t / u.durasi, 0, 1);
+      u.mesh.position.lerpVectors(u.from, u.to, easeOutCubic(p));
+      u.mesh.position.y += Math.sin(p * Math.PI) * 1.15;
+      u.mesh.rotation.y = p * Math.PI * 2;
+    }
+    if (u.t >= u.durasi) { dunia.remove(u.mesh); uangTerbang.splice(i, 1); }
+  }
+  for (let i = efekTeks.length - 1; i >= 0; i--) {
+    efekTeks[i].t -= dt; efekTeks[i].pos.y += dt * 0.7;
+    if (efekTeks[i].t <= 0) efekTeks.splice(i, 1);
+  }
+  // Animasi mobil & motor lewat di jalan kota
+  tungguKendaraan -= dt;
+  if (tungguKendaraan <= 0 && kendaraan.length < 8) {
+    const arah = Math.random() < 0.5 ? 1 : -1;
+    kendaraan.push(Math.random() < 0.55 ? buatMobil(arah) : buatMotor(arah));
+    tungguKendaraan = 1.6 + Math.random() * 2.2;
+  }
+  for (let i = kendaraan.length - 1; i >= 0; i--) {
+    const k = kendaraan[i];
+    k.grp.position.x += k.arah * k.kec * dt;
+    if (k.jenis === 'motor') k.grp.position.y = -0.26 + Math.abs(Math.sin(waktu * 14 + i)) * 0.025;
+    if (Math.abs(k.grp.position.x) > 23) {
+      kotaGrup.remove(k.grp);
+      kendaraan.splice(i, 1);
+    }
+  }
+
+  if (Math.random() < dt * 2) updateUI();
+}
+
+function proyeksi(vec3) {
+  const v = vec3.clone().applyMatrix4(dunia.matrixWorld).project(camera);
+  if (v.z > 1) return null;
+  return { x: (v.x * 0.5 + 0.5) * stage.clientWidth, y: (-v.y * 0.5 + 0.5) * stage.clientHeight };
+}
+
+function renderOverlay() {
+  let html = '';
+  for (const t of tamu) {
+    if (t.slot !== null && t.tahapMasuk === 2 && !t.jalan) {
+      const p = proyeksi(t.char.root.position.clone().add(new THREE.Vector3(0, 2.08, 0)));
+      if (p) {
+        const badge = t.tipe === 'ojol' ? '<span class="badge">OJOL</span><br>' : (t.tipe === 'vip' ? '<span class="badge vip">VIP</span><br>' : '');
+        const sub = t.bayarQris ? 'Bayar QRIS' : (t.dibayar > t.harga ? 'Bayar ' + rp(t.dibayar) : 'Uang pas');
+        const pct = clamp((t.sabar / t.maksSabar) * 100, 0, 100);
+        html += `<div class="balon" style="left:${p.x}px;top:${p.y}px">${badge}${t.menu[0]}<span class="sub">${sub}</span><div class="bar"><span style="width:${pct}%;background:${pct > 35 ? '#2b9348' : '#d62828'}"></span></div></div>`;
+      }
+    } else if (t.teksAkhir && (t.marah || t.habis || (t.sitBlend > 0.7 && (t.teksTimer > 0 || t.minum < 2)))) {
+      const p = proyeksi(t.char.root.position.clone().add(new THREE.Vector3(0, 1.9 - t.sitBlend * 0.25, 0)));
+      if (p) html += `<div class="balon ${t.marah ? 'marah' : 'senang'}" style="left:${p.x}px;top:${p.y}px">${t.teksAkhir}</div>`;
+    }
+  }
+  for (const st of daftarStaf) {
+    if (st.idx < s.karyawan && st.bicara && !(modeFPP && st.idx === 0)) {
+      const p = proyeksi(st.char.root.position.clone().add(new THREE.Vector3(0, 2.15, 0)));
+      if (p) html += `<div class="balon kasir" style="left:${p.x}px;top:${p.y}px">${st.bicara.teks}</div>`;
+    }
+  }
+  for (const k of efekTeks) {
+    const p = proyeksi(k.pos);
+    if (p) html += `<div class="pop" style="left:${p.x}px;top:${p.y}px;opacity:${clamp(k.t / 1.4, 0, 1)}">${k.teks}</div>`;
+  }
+  overlay.innerHTML = html;
+}
+
+// ---------- Event UI & Drawer Buka/Tutup ----------
+let drawerBuka = false;
+function setDrawer(buka) {
+  drawerBuka = buka;
+  $('drawer').classList.toggle('buka', buka);
+  $('toggle-drawer').classList.toggle('naik', buka);
+  $('cam-pill').classList.toggle('naik', buka);
+  $('toggle-drawer').textContent = buka ? '▼ Tutup Panel' : '▲ Menu & Upgrade';
+}
+$('toggle-drawer').onclick = () => setDrawer(!drawerBuka);
+
+let hudTerlihat = true;
+$('btn-hud').onclick = () => {
+  hudTerlihat = !hudTerlihat;
+  $('cam-pill').style.display = hudTerlihat ? 'flex' : 'none';
+  $('toggle-drawer').style.display = hudTerlihat ? 'block' : 'none';
+  if (!hudTerlihat) setDrawer(false);
+  $('btn-hud').classList.toggle('aktif', !hudTerlihat);
+};
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('aktif'));
+    document.querySelectorAll('.tab-isi').forEach(t => t.classList.remove('aktif'));
+    btn.classList.add('aktif');
+    $('tab-' + btn.dataset.tab).classList.add('aktif');
+  };
+});
+
+$('btn-layani').onclick = () => { bukaAudio(); layani(); };
+$('btn-suara').onclick = () => { s.suara = !s.suara; if (ambienceGain) ambienceGain.gain.value = s.suara ? 0.032 : 0; if (s.suara) { bukaAudio(); bunyiPop(); } simpan(); };
+$('btn-auto').onclick = () => { bukaAudio(); s.auto = !s.auto; bunyiPop(); simpan(); };
+$('btn-manual').onclick = () => { bukaAudio(); s.manual = !s.manual; bunyiPop(); simpan(); };
+$('btn-waktu').onclick = () => {
+  const urutan = ['auto', 'Pagi', 'Sore', 'Malam'];
+  s.modeWaktu = urutan[(urutan.indexOf(s.modeWaktu) + 1) % urutan.length];
+  bunyiPop(); simpan();
+};
+$('btn-restok').onclick = () => {
+  if (s.uang < 15000) return;
+  s.uang -= 15000; s.stokMi = MAKS_STOK_MI; s.stokKopi = MAKS_STOK_KOPI;
+  sinkronStokVisual(); bunyiKoin(); notif('Rak belakang sudah terisi penuh!'); simpan();
+};
+
+for (const k of Object.keys(UPGRADE_MAX)) {
+  $('up-' + k).onclick = () => {
+    bukaAudio();
+    const h = biaya(k);
+    if (s[k] >= UPGRADE_MAX[k] || s.uang < h) return;
+    s.uang -= h; s[k]++; bunyiKoin(); sinkronUpgradeVisual(); simpan();
+    notif(`${UPGRADE_LABEL[k]} naik ke Lv${s[k]}!`);
+  };
+}
+
+// Mini-game kembalian manual
+document.querySelectorAll('.mk-bill').forEach(b => {
+  b.onclick = () => {
+    if (!pendingManual) return;
+    pendingManual.terkumpul += Number(b.dataset.val);
+    $('mk-sum').textContent = rp(pendingManual.terkumpul);
+    bunyiPop();
+  };
+});
+$('mk-hapus').onclick = () => {
+  if (!pendingManual) return;
+  pendingManual.terkumpul = 0; $('mk-sum').textContent = 'Rp0';
+};
+$('mk-kirim').onclick = () => {
+  if (!pendingManual) return;
+  const { st, p, kembali, terkumpul } = pendingManual;
+  const tepat = terkumpul === kembali;
+  $('modal-kasir').classList.remove('tampil');
+  pendingManual = null;
+  if (tepat) notif('Kembalian pas! Bonus tip Rp1.000!');
+  else notif(`Kurang tepat (seharusnya ${rp(kembali)}), tetap dilayani.`);
+  finalisasiTransaksi(st, p, tepat ? 1000 : 0);
+};
+
+let ulangSiap = false, ulangTimer = null;
+$('btn-download').onclick = () => {
+  try {
+    const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'warung-kopi-simulator-3d.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notif('File game berhasil diunduh!');
+  } catch (e) {
+    notif('Unduhan diblokir di mode pratinjau. Gunakan file ZIP yang dilampirkan.');
+  }
+};
+
+$('btn-ulang').onclick = () => {
+  if (!ulangSiap) {
+    ulangSiap = true; $('btn-ulang').textContent = 'Ketuk Lagi'; $('btn-ulang').classList.add('bahaya');
+    clearTimeout(ulangTimer);
+    ulangTimer = setTimeout(() => { ulangSiap = false; $('btn-ulang').textContent = 'Mulai Ulang'; $('btn-ulang').classList.remove('bahaya'); }, 3000);
+    return;
+  }
+  clearTimeout(ulangTimer); ulangSiap = false; $('btn-ulang').textContent = 'Mulai Ulang'; $('btn-ulang').classList.remove('bahaya');
+  tamu.forEach(t => dunia.remove(t.char.root)); tamu = [];
+  uangTerbang.forEach(u => dunia.remove(u.mesh)); uangTerbang = [];
+  uap.forEach(u => dunia.remove(u.mesh)); uap = []; efekTeks = [];
+  setMejaKursi.forEach(m => { m.dipakaiOleh = null; m.cangkirMeja.visible = false; }); vipDipakaiOleh = null; setItemTangan(null);
+  daftarStaf.forEach(st => { st.kerja = null; st.bicara = null; });
+  pendingManual = null; $('modal-kasir').classList.remove('tampil');
+  s = stateBaru(); tunggu = 0.8; sinkronUpgradeVisual(); simpan(); notif('Permainan dimulai ulang.');
+};
+
+sinkronUpgradeVisual();
+updateUI();
+
+let lalu = performance.now();
+function loop(kini) {
+  const dt = Math.min(0.05, Math.max(0.001, (kini - lalu) / 1000));
+  lalu = kini;
+  update(dt);
+  renderer.render(scene, camera);
+  renderOverlay();
+  requestAnimationFrame(loop);
+}
+window.addEventListener('load', () => { lalu = performance.now(); requestAnimationFrame(loop); });
+</script>
+</body>
+</html>
